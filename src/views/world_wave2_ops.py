@@ -301,7 +301,8 @@ def _v24_hist_three_stop(hist_svg: str) -> str:
     payload = {"title": "Event Volume & Severity Timeline (24 Buckets)", "receipt": rec, "headers": list(hdrs), "rows": rows, "series": series}
     safe_json = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     pretty = html.escape(json.dumps({"title": payload["title"], "receipt": rec, "headers": list(hdrs), "rows": rows[:20], "series": series[:8]}, indent=2, ensure_ascii=False))
-    ths = "".join(f'<th scope="col"{"" if i == 0 else " class=\"num\""}>{h}</th>' for i, h in enumerate(hdrs))
+    num_cls = ' class="num"'
+    ths = "".join(f'<th scope="col"{"" if i == 0 else num_cls}>{h}</th>' for i, h in enumerate(hdrs))
     trs = "".join(f'<tr><th scope="row">{r[0]}</th>' + "".join(f'<td class="num" data-label="{hdrs[i]}">{c}</td>' for i, c in enumerate(r[1:], 1)) + "</tr>" for r in rows)
     btns = "".join(
         f'<button type="button" class="va-seg-btn{" is-active" if v == "plot" else ""}" data-qe-view="{v}" aria-pressed="{"true" if v == "plot" else "false"}" aria-controls="{cid}-{sfx}">{lbl}</button>'

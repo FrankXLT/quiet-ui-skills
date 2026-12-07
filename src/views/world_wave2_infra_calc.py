@@ -135,10 +135,11 @@ def _qe_three_stop_body(
     series: list[dict[str, object]], row_lbl: str, fresh_cnt: str,
 ) -> str:
     """Render shared 3-stop Plot | Table | JSON switcher, panels, 4-fact Connection Receipt, and payload."""
-    ths = "".join(f'<th scope="col"{" class=\"num\"" if num_cols[i] else ""}>{html.escape(h)}</th>' for i, h in enumerate(headers))
+    num_cls = ' class="num"'
+    ths = "".join(f'<th scope="col"{num_cls if num_cols[i] else ""}>{html.escape(h)}</th>' for i, h in enumerate(headers))
     trs = "".join(
         f'<tr><th scope="row">{html.escape(r[0])}</th>'
-        + "".join(f'<td{" class=\"num\"" if num_cols[i] else ""} data-label="{html.escape(headers[i])}">{html.escape(c)}</td>' for i, c in enumerate(r[1:], 1)) + "</tr>"
+        + "".join(f'<td{num_cls if num_cols[i] else ""} data-label="{html.escape(headers[i])}">{html.escape(c)}</td>' for i, c in enumerate(r[1:], 1)) + "</tr>"
         for r in rows
     )
     payload = {"title": title, "receipt": receipt, "headers": list(headers), "rows": rows, "series": series}
