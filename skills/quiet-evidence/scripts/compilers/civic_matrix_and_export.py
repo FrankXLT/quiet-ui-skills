@@ -151,7 +151,7 @@ def _extract_cartesian_table(spec: dict[str, Any], series_list: list[dict[str, A
     models = [sr for sr in series_list if sr.get("epistemic_type") == "analytical_model" and sr.get("equation")]
     if len(pts_series) == 1:
         sr = pts_series[0]
-        pts = list((sr.get("data_points") or sr.get("points") or [])[:40])
+        pts = list((sr.get("data_points") or sr.get("points") or [])[:200])
         x_vals = [finite_float(p.get("x")) for p in pts]
         whole_ints = bool(x_vals) and all(v is not None and abs(v - round(v)) <= 1e-9 for v in x_vals)
         has_uy = any(pt.get("u_y") is not None for pt in pts)
@@ -171,7 +171,7 @@ def _extract_cartesian_table(spec: dict[str, Any], series_list: list[dict[str, A
             rows.append(row)
         return headers, rows
 
-    all_pts = [pt for sr in pts_series for pt in (sr.get("data_points") or sr.get("points") or [])[:40]]
+    all_pts = [pt for sr in pts_series for pt in (sr.get("data_points") or sr.get("points") or [])[:200]]
     x_vals = [finite_float(p.get("x")) for p in all_pts]
     whole_ints = bool(x_vals) and all(v is not None and abs(v - round(v)) <= 1e-9 for v in x_vals)
     has_uy = any(pt.get("u_y") is not None for pt in all_pts)
@@ -179,7 +179,7 @@ def _extract_cartesian_table(spec: dict[str, Any], series_list: list[dict[str, A
     rows = []
     for sr in pts_series:
         sname = _cell_str(sr.get("label") or sr.get("name") or sr.get("id") or "Series")
-        for pt in (sr.get("data_points") or sr.get("points") or [])[:40]:
+        for pt in (sr.get("data_points") or sr.get("points") or [])[:200]:
             row = [sname, _fmt_axis_row_id(pt, whole_ints), _cell_str(pt.get("y"))]
             if has_uy:
                 row.append(f"±{pt['u_y']}" if finite_float(pt.get("u_y")) is not None else "—")
@@ -253,132 +253,178 @@ def _md_cell(v: Any) -> str:
     return str(v).replace("|", "/").replace("\r", " ").replace("\n", " ")
 
 
+def _extract_compact_series(spec: dict[str, Any], headers: list[str], rows: list[list[str]]) -> list[Any]:
+    """Extract a compact, scannable series/data summary from spec or aligned row dicts."""
+    raw_series = spec.get("series")
+    if isinstance(raw_series, list) and raw_series:
+        out: list[Any] = []
+        for sr in raw_series[:8]:
+            if not isinstance(sr, dict):
+                out.append(sr)
+            elif isinstance(sr.get("data_points") or sr.get("points"), list) and (sr.get("data_points") or sr.get("points")):
+                pts = sr.get("data_points") or sr.get("points") or []
+                item: dict[str, Any] = {"label": sr.get("label") or sr.get("name") or sr.get("id") or "Series", "count": len(pts), "points": pts[:6]}
+                if sr.get("epistemic_type"):
+                    item["epistemic_type"] = sr["epistemic_type"]
+                out.append(item)
+            elif sr.get("equation"):
+                out.append({"label": sr.get("label") or sr.get("id") or "Model", "epistemic_type": sr.get("epistemic_type") or "analytical_model", "equation": sr["equation"]})
+            else:
+                out.append({k: v for k, v in sr.items() if k in {"label", "name", "id", "left_start", "left_end", "right_start", "right_end", "value"}})
+        return out
+    raw_data = spec.get("data") if spec.get("data") is not None else spec.get("bins")
+    if isinstance(raw_data, list) and raw_data:
+        return list(raw_data[:12])
+    return [dict(zip(headers, r)) for r in rows[:12]] if (headers and rows) else []
+
+
+def _receipt_state_info(sample_count: int, warmup_min: int = 10) -> tuple[str, str]:
+    """Return (message, hidden_attr) for empty or warmup connection receipt states."""
+    if sample_count == 0:
+        return "No matching records (N = 0)", ""
+    return (f"Warming up — {sample_count} samples collected", "") if 0 < sample_count < warmup_min else ("", " hidden")
+
+
 def build_export_payload(spec: dict[str, Any], headers: list[str], rows: list[list[str]]) -> dict[str, Any]:
-    """Build TSV spreadsheet data and structured Markdown Copy-for-AI brief."""
+    """Build TSV, Markdown brief, tabular data, compact series summary, and Connection Receipt."""
     meta = spec.get("metadata") or {}
-    title = str(meta.get("title") or "Quiet Evidence Figure")
-    subtitle = str(meta.get("subtitle") or "")
-    note = str(meta.get("note") or spec.get("baseline_note") or "")
-    source = str(meta.get("source") or meta.get("provenance") or "")
+    prov = spec.get("provenance") if isinstance(spec.get("provenance"), dict) else {}
+    title, subtitle = str(meta.get("title") or "Quiet Evidence Figure"), str(meta.get("subtitle") or "")
+    note, source = str(meta.get("note") or spec.get("baseline_note") or ""), str(meta.get("source") or meta.get("provenance") or "")
 
     tsv_lines = ["\t".join(_tsv_cell(h) for h in headers)] + ["\t".join(_tsv_cell(c) for c in r) for r in rows]
-    md_parts = [f"### {title}"]
-    if subtitle:
-        md_parts.append(f"_{subtitle}_")
+    md_parts = [f"### {title}"] + ([f"_{subtitle}_"] if subtitle else [])
     if headers and rows:
-        md_parts.append("")
-        md_parts.append("| " + " | ".join(_md_cell(h) for h in headers) + " |")
-        md_parts.append("| " + " | ".join("---" for _ in headers) + " |")
-        for r in rows:
-            md_parts.append("| " + " | ".join(_md_cell(c) for c in r) + " |")
+        md_parts.extend(["", "| " + " | ".join(_md_cell(h) for h in headers) + " |", "| " + " | ".join("---" for _ in headers) + " |"])
+        md_parts.extend("| " + " | ".join(_md_cell(c) for c in r) + " |" for r in rows)
     if note:
         md_parts.append(f"\n**Note:** {note}")
     if source:
         md_parts.append(f"**Source:** {source}")
-    return {"title": title, "tsv": "\n".join(tsv_lines), "markdown": "\n".join(md_parts)}
+
+    raw_wired = prov.get("wired_inputs") or meta.get("wired_inputs") or prov.get("inputs") or meta.get("inputs")
+    wired_inputs = [str(x) for x in raw_wired] if isinstance(raw_wired, list) else ([str(raw_wired)] if raw_wired else ["static spec"])
+    raw_count = prov.get("sample_count") if prov.get("sample_count") is not None else meta.get("sample_count")
+    kind = str(spec.get("plot_kind") or "").lower()
+    is_cart = isinstance(spec.get("series"), list) and kind not in {"us_hex_tile_map", "arrow_dumbbell", "dumbbell", "paired_subgroup_bars", "dual_slopegraph"} and not (isinstance(spec.get("columns"), list) and isinstance(spec.get("rows"), list))
+    cart_pts = sum(len(sr.get("data_points") or sr.get("points") or []) for sr in (spec.get("series") or []) if isinstance(sr, dict)) if is_cart else 0
+    sample_count = int(raw_count) if raw_count is not None else max(len(rows), cart_pts)
+    receipt = {
+        "producer": str(prov.get("producer") or meta.get("producer") or "compile_evidence.py"),
+        "schema": str(spec.get("$schema") or prov.get("schema") or meta.get("schema") or "$schema"),
+        "wired_inputs": wired_inputs,
+        "freshness": str(prov.get("freshness") or meta.get("freshness") or prov.get("epoch") or meta.get("epoch") or prov.get("vintage") or meta.get("vintage") or "Build snapshot"),
+        "sample_count": sample_count,
+    }
+    clean_headers, clean_rows = [str(h) for h in headers], [[str(c) for c in r] for r in rows]
+    return {
+        "title": title, "subtitle": subtitle, "note": note, "source": source,
+        "tsv": "\n".join(tsv_lines), "markdown": "\n".join(md_parts),
+        "headers": clean_headers, "rows": clean_rows,
+        "series": _extract_compact_series(spec, clean_headers, clean_rows), "receipt": receipt,
+    }
 
 
-def _build_takeaway_table_panel(
-    safe_id: str,
-    title: str,
-    headers: list[str],
-    rows: list[list[str]],
-    editorial: bool,
-) -> str:
-    """Render hidden-until-found table panel; keep editorial return bars outside the bordered .va-table-wrap frame."""
+def _build_takeaway_table_panel(safe_id: str, title: str, headers: list[str], rows: list[list[str]], editorial: bool, sample_count: int | None = None) -> str:
+    """Render hidden-until-found table panel with .va-panel-body wrapper, state, and row count."""
+    eff_n = len(rows) if sample_count is None else int(sample_count)
+    state_msg, state_hidden = _receipt_state_info(eff_n)
+    trunc_attr = f' data-qe-truncated="{len(rows)}"' if (eff_n != len(rows) and len(rows) > 0) else ""
     num_cols = [False if ci == 0 else _is_numeric_col(rows, ci) for ci in range(len(headers))]
-    ths = "".join(
-        f'<th scope="col" class="num">{esc(h)}</th>' if num_cols[ci] else f'<th scope="col">{esc(h)}</th>'
-        for ci, h in enumerate(headers)
-    )
+    ths = "".join(f'<th scope="col" class="num">{esc(h)}</th>' if num_cols[ci] else f'<th scope="col">{esc(h)}</th>' for ci, h in enumerate(headers))
     trs = "".join(
         "<tr>" + "".join(
-            f'<th scope="row">{esc(c)}</th>'
-            if ci == 0
-            else (
-                f'<td class="num" data-label="{esc(headers[ci])}">{esc(c)}</td>'
-                if num_cols[ci]
-                else f'<td data-label="{esc(headers[ci])}">{esc(c)}</td>'
+            f'<th scope="row">{esc(c)}</th>' if ci == 0 else (
+                f'<td class="num" data-label="{esc(headers[ci])}">{esc(c)}</td>' if num_cols[ci] else f'<td data-label="{esc(headers[ci])}">{esc(c)}</td>'
             )
             for ci, c in enumerate(r)
         ) + "</tr>"
         for r in rows
     )
-    table_html = (
-        f'<table class="booktabs qe-table"><caption class="qe-table-caption qe-caption-sr">{esc(title)}</caption>'
-        f"<thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>"
-    )
-    if editorial:
-        return (
-            f'<div class="va-card-table-panel" id="{safe_id}-table" hidden="until-found">'
-            '<div class="va-table-top-bar">'
-            f'<button type="button" class="va-footer-link va-table-return-link" data-qe-editorial-return aria-controls="{safe_id}-chart">Show chart</button>'
-            "</div>"
-            f'<div class="va-table-wrap qe-table-wrap" tabindex="0" role="region" aria-label="{esc(title)} data table">'
-            f"{table_html}</div></div>"
-        )
+    table_html = f'<table class="booktabs qe-table"><caption class="qe-table-caption qe-caption-sr">{esc(title)}</caption><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>'
+    ret_btn = f'<button type="button" class="va-footer-link va-table-return-link" data-qe-editorial-return aria-controls="{safe_id}-chart">Show plot</button>' if editorial else ""
     return (
-        f'<div class="va-card-table-panel va-table-wrap" id="{safe_id}-table" hidden="until-found" tabindex="0" role="region" aria-label="{esc(title)} data table">'
-        f"{table_html}</div>"
+        f'<div class="va-card-table-panel" id="{safe_id}-table"{trunc_attr} hidden="until-found"><div class="va-panel-body">'
+        f'<div class="va-table-top-bar"><span class="va-table-row-count" data-qe-row-count>N = {len(rows)} rows</span>{ret_btn}</div>'
+        f'<p class="va-receipt-state" data-qe-state-msg{state_hidden}>{esc(state_msg)}</p>'
+        f'<div class="va-table-wrap qe-table-wrap" tabindex="0" role="region" aria-label="{esc(title)} data table">{table_html}</div>'
+        "</div></div>"
+    )
+
+
+def _build_takeaway_json_panel(safe_id: str, payload: dict[str, Any], editorial: bool) -> str:
+    """Render hidden-until-found JSON & Connection Receipt inspection panel."""
+    rec = payload.get("receipt") or {}
+    sample_count = int(rec.get("sample_count") if rec.get("sample_count") is not None else len(payload.get("rows") or []))
+    wired_raw = rec.get("wired_inputs") or ["static spec"]
+    wired_str = ", ".join(str(x) for x in wired_raw) if isinstance(wired_raw, list) else str(wired_raw)
+    freshness_count = f'{rec.get("freshness", "Build snapshot")} · N = {sample_count}'
+    state_msg, state_hidden = _receipt_state_info(sample_count)
+    json_slice = {"title": payload.get("title", ""), "receipt": rec, "headers": payload.get("headers", []), "rows": (payload.get("rows") or [])[:20], "series": payload.get("series", [])}
+    pretty_json = json.dumps(json_slice, indent=2, ensure_ascii=False)
+    bar_left = f'<button type="button" class="va-footer-link va-table-return-link" data-qe-editorial-return aria-controls="{safe_id}-chart">Show plot</button>' if editorial else f'<span class="va-table-row-count" data-qe-row-count>N = {sample_count} rows</span>'
+    return (
+        f'<div class="va-card-json-panel" id="{safe_id}-json" hidden="until-found"><div class="va-panel-body">'
+        f'<div class="va-table-top-bar">{bar_left}<button type="button" class="va-footer-link" data-qe-copy="json">Copy JSON</button></div>'
+        '<dl class="va-connection-receipt" data-qe-receipt aria-label="Connection Receipt">'
+        f'<div class="va-receipt-item"><dt>Backend Producer</dt><dd data-receipt-field="producer">{esc(str(rec.get("producer", "compile_evidence.py")))}</dd></div>'
+        f'<div class="va-receipt-item"><dt>Schema</dt><dd data-receipt-field="schema">{esc(str(rec.get("schema", "$schema")))}</dd></div>'
+        f'<div class="va-receipt-item"><dt>Wired Inputs</dt><dd data-receipt-field="wired_inputs">{esc(wired_str)}</dd></div>'
+        f'<div class="va-receipt-item"><dt>Freshness &amp; Sample Count</dt><dd data-receipt-field="freshness_count">{esc(freshness_count)}</dd></div>'
+        "</dl>"
+        f'<p class="va-receipt-state" data-qe-state-msg{state_hidden}>{esc(state_msg)}</p>'
+        f'<div class="va-json-pre qe-json-pre"><code class="va-json-code" data-qe-json-code>{esc(pretty_json)}</code></div>'
+        "</div></div>"
     )
 
 
 def wrap_takeaway_card(spec: dict[str, Any], inner_html: str, modality: str, fig_id: str, editorial: bool = False) -> str:
-    """Wrap figure content with subtitle, interactive export controls (Path B top bar or Path A footer links), & Note/Source."""
+    """Wrap figure content with subtitle, 3-stop Plot/Table/JSON controls, export payload, & Note/Source."""
     meta = spec.get("metadata") or {}
-    subtitle = str(meta.get("subtitle") or "")
-    note = str(meta.get("note") or spec.get("baseline_note") or "")
+    subtitle, note = str(meta.get("subtitle") or ""), str(meta.get("note") or spec.get("baseline_note") or "")
     source = str(meta.get("source") or meta.get("provenance") or "")
-    want_takeaway = bool(spec.get("takeaway") or spec.get("takeaway_actions") or meta.get("subtitle") or meta.get("note") or meta.get("source"))
-    if not want_takeaway:
+    if not (spec.get("takeaway") or spec.get("takeaway_actions") or subtitle or note or source):
         return inner_html
 
     safe_id = esc(fig_id)
     headers, rows = extract_table_model(spec)
     kind = str(spec.get("plot_kind") or "").lower()
     compact_bars = kind == "paired_subgroup_bars" and len(spec.get("groups") or spec.get("items") or []) <= 6 and spec.get("table_toggle") is not True
-    has_table_toggle = modality != "table" and not compact_bars and spec.get("table_toggle") is not False and bool(headers and rows)
+    has_table_toggle = modality != "table" and not compact_bars and spec.get("table_toggle") is not False and (bool(headers) or bool(spec.get("takeaway")))
     payload = build_export_payload(spec, headers, rows)
     safe_json = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
 
     sub_html = f'<p class="qe-takeaway-subtitle">{esc(subtitle)}</p>' if subtitle else ""
     actions_html = ""
     if not editorial:
-        toggle_btns = ""
-        if has_table_toggle:
-            toggle_btns = (
-                '<div class="va-toolbar-joined va-chart-table-switch" role="group" aria-label="View format">'
-                f'<button type="button" class="va-seg-btn is-active" data-qe-view="chart" aria-pressed="true" aria-controls="{safe_id}-chart">Chart</button>'
-                f'<button type="button" class="va-seg-btn" data-qe-view="table" aria-pressed="false" aria-controls="{safe_id}-table">Table</button>'
-                "</div>"
-            )
+        toggle_btns = (
+            '<div class="va-toolbar-joined va-chart-table-switch" role="group" aria-label="View format" data-qe-mode="plot">'
+            f'<button type="button" class="va-seg-btn is-active" data-qe-view="plot" aria-pressed="true" aria-controls="{safe_id}-chart">Plot</button>'
+            f'<button type="button" class="va-seg-btn" data-qe-view="table" aria-pressed="false" aria-controls="{safe_id}-table">Table</button>'
+            f'<button type="button" class="va-seg-btn" data-qe-view="json" aria-pressed="false" aria-controls="{safe_id}-json">JSON</button></div>'
+        ) if has_table_toggle else ""
         actions_html = (
-            f'<div class="va-card-actions" data-qe-card="{safe_id}">'
-            f"{toggle_btns}"
-            '<div class="va-copy-group">'
+            f'<div class="va-card-actions" data-qe-card="{safe_id}">{toggle_btns}<div class="va-copy-group">'
             '<button type="button" class="va-action-btn" data-qe-copy="tsv">Copy data</button>'
             '<button type="button" class="va-action-btn" data-qe-copy="ai">Copy for AI</button>'
-            '<span class="va-copy-status qe-copy-status" role="status" aria-live="polite"></span>'
-            "</div>"
-            "</div>"
+            '<span class="va-copy-status qe-copy-status" role="status" aria-live="polite"></span></div></div>'
         )
 
-    table_panel = _build_takeaway_table_panel(safe_id, str(payload["title"]), headers, rows, editorial) if has_table_toggle else ""
-
-    footer_bits: list[str] = []
-    if note:
-        footer_bits.append(f'<p class="qe-takeaway-note"><strong>Note:</strong> {esc(note)}</p>')
+    table_panel = _build_takeaway_table_panel(safe_id, str(payload["title"]), headers, rows, editorial, sample_count=int(payload["receipt"]["sample_count"])) if has_table_toggle else ""
+    json_panel = _build_takeaway_json_panel(safe_id, payload, editorial) if has_table_toggle else ""
+    footer_bits = [f'<p class="qe-takeaway-note"><strong>Note:</strong> {esc(note)}</p>'] if note else []
     if editorial:
         src_parts = [f"<span><strong>Source:</strong> {esc(source)}</span>" if source else "<span><strong>Source:</strong> Public Dataset</span>"]
         if has_table_toggle:
             src_parts.append(
                 '<span class="va-footer-sep" aria-hidden="true">·</span>'
                 f'<button type="button" class="va-footer-link" data-qe-editorial-toggle aria-controls="{safe_id}-table">Show data table</button>'
+                '<span class="va-footer-sep" aria-hidden="true">·</span>'
+                f'<button type="button" class="va-footer-link" data-qe-editorial-json aria-controls="{safe_id}-json">Inspect JSON</button>'
             )
         src_parts.append(
             '<span class="va-footer-sep" aria-hidden="true">·</span>'
-            '<button type="button" class="va-footer-link va-footer-copy-link" data-qe-copy="ai">'
-            '<span class="va-copy-link-label">Copy for AI</span></button>'
+            '<button type="button" class="va-footer-link va-footer-copy-link" data-qe-copy="ai"><span class="va-copy-link-label">Copy for AI</span></button>'
             '<span class="va-copy-status qe-copy-status qe-caption-sr" role="status" aria-live="polite"></span>'
         )
         footer_bits.append(f'<p class="qe-takeaway-source va-editorial-footer-line" data-qe-card="{safe_id}">{"".join(src_parts)}</p>')
@@ -389,6 +435,8 @@ def wrap_takeaway_card(spec: dict[str, Any], inner_html: str, modality: str, fig
     return (
         f"{sub_html}{actions_html}"
         f'<div class="va-card-chart-panel" id="{safe_id}-chart">{inner_html}</div>'
-        f"{table_panel}{footer_html}"
+        f"{table_panel}{json_panel}{footer_html}"
         f'<script type="application/json" class="qe-export-payload">{safe_json}</script>'
     )
+
+

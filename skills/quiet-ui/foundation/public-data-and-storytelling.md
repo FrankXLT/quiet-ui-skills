@@ -31,14 +31,14 @@ Guidelines for turning empirical civic, policy, demographic, and scientific data
 
 ## 2. Takeaway Figure Controls (Path A Quiet Footer Links vs. Path B Toolbar)
 
-Every civic or research figure follows a clean 4-part vertical cadence (**1. Finding Headline `.qe-fig-title`** -> **2. Metric, Unit & Window `.qe-takeaway-subtitle`** -> **3. Direct Visual / Accessible Table `.va-card-chart-panel` / `.va-card-table-panel`** -> **4. Plain-English Footer `.qe-takeaway-footer`**):
+Every civic or research figure follows a clean 4-part vertical cadence (**1. Finding Headline `.qe-fig-title`** -> **2. Metric, Unit & Window `.qe-takeaway-subtitle`** -> **3. Direct Visual / Accessible Table / Provenance JSON `.va-card-chart-panel` / `.va-card-table-panel` / `.va-card-json-panel`** -> **4. Plain-English Footer `.qe-takeaway-footer`**):
 
 - **Path A Editorial Mode (`chrome="editorial"`, `.is-editorial`)**:
   - Render visuals unboxed directly on canvas separated by clean whitespace and a top hairline rule (`border-top: 1px solid var(--border-hairline)`).
-  - **Zero button toolbars above visuals**: move interactive actions into quiet plain-text `<button class="va-footer-link">` controls on the `.va-editorial-footer-line` (`Source: NAEP 2024 · Show data table · Copy for AI`). Clicking `Show data table` swaps cleanly to an accessible booktabs table (`Show chart` to flip back; `.qe-caption-sr` caption prevents duplicate headings; right-aligned numeric `.num` columns), and `Copy for AI` briefly reads `Copied for AI` with zero layout jump via CSS inline-grid width reservation.
+  - **Zero button toolbars above visuals**: move interactive actions into quiet plain-text `<button class="va-footer-link">` controls on the `.va-editorial-footer-line` (`Source: NAEP 2024 · Show data table · Inspect JSON · Copy for AI`). Clicking `Show data table` swaps cleanly to an accessible booktabs table (`Show plot` to flip back; `.qe-caption-sr` caption prevents duplicate headings; right-aligned numeric `.num` columns), clicking `Inspect JSON` reveals `.va-card-json-panel` with the 4-fact Connection Receipt (`.va-connection-receipt`: `producer`, `schema`, `wired_inputs`, `freshness_count`) and live JSON payload, and `Copy for AI` briefly reads `Copied for AI` with zero layout jump via CSS inline-grid width reservation.
 - **Path B Explorer Mode (`.va-card-actions`)**:
-  - Render segmented `Chart` | `Table` (`aria-pressed` + `hidden="until-found"` + `beforematch`), **`Copy data`** (TSV), and **`Copy for AI`** (Markdown brief), keeping `<span class="va-copy-status" role="status" aria-live="polite"></span>` positioned cleanly outside flex flow (`position: absolute`).
-  - **Principled Toggle Placement**: Enable `Chart | Table` (`takeaway: true`) on multi-bin analytical curves (`8–51` points such as 51-state hex maps, slopegraphs, Treasury 8-quarter stress curves, and 10-bin AI calibration curves) where exact coordinate lookup helps; omit `Chart | Table` on compact `<= 6`-row `paired_subgroup_bars` already printing all rows and `All Adults` totals inline.
+  - Render segmented `Plot` | `Table` | `JSON` (`[data-qe-view="plot|table|json"]`, `aria-pressed` + `hidden="until-found"` + `beforematch`), **`Copy data`** (TSV), and **`Copy for AI`** (Markdown brief), keeping `<span class="va-copy-status" role="status" aria-live="polite"></span>` positioned cleanly outside flex flow (`position: absolute`). The `JSON` view houses the 4-fact Connection Receipt (`.va-connection-receipt`) and live serialized payload (`[data-qe-json-code]`).
+  - **Principled Toggle Placement**: Enable `Plot | Table | JSON` (`takeaway: true`) on multi-bin analytical curves (`8–51` points such as 51-state hex maps, slopegraphs, Treasury 8-quarter stress curves, and 10-bin AI calibration curves) where exact coordinate lookup and provenance inspection help; omit `Plot | Table | JSON` on compact `<= 6`-row `paired_subgroup_bars` already printing all rows and `All Adults` totals inline.
 
 ---
 
@@ -84,7 +84,7 @@ Select the appropriate canonical schema rather than guessing freehand SVGs or wr
 | **Navigation Shell** | `N0` full reading canvas (zero app rail or drawer) | `N1`–`N4` workbench shell as task demands |
 | **Measure & Framing** | `68ch` centered prose + `56rem` unboxed breakouts | `100%` fluid width (`qe-specimen-wide`) |
 | **Scope Switching** | Inline `<select>` woven inside lead prose | Top filter chips / grouped dropdown controls |
-| **Figure Actions** | Quiet `Source` footer links (`Show data table · Copy for AI`) | Boxed `.va-card-actions` toolbar (`Chart \| Table`, TSV, AI) |
+| **Figure Actions** | Quiet `Source` footer links (`Show data table · Inspect JSON · Copy for AI`) | Boxed `.va-card-actions` toolbar (`Plot \| Table \| JSON` + 4-fact Connection Receipt, TSV, AI) |
 | **Code & Slide Controls** | Omitted in general civic stories | Permitted where interactive analysis requires |
 
 ```json
@@ -122,7 +122,7 @@ python3 -B skills/quiet-evidence/scripts/compile_evidence.py spec.json --chrome 
 1. Does the screen commit cleanly to EITHER **Path A** (unboxed `68ch`/`56rem` article with `N0` zero sidebar and footer links) OR **Path B** (full-width Explorer card with boxed top toolbar)?
 2. Does Path A open with a provenance eyebrow, Question-First headline, inline `<select>` sentence dropdown, and unboxed `.va-editorial-callouts` without card clutter?
 3. Are rate-of-change and mobility `pp` columns (`0.0 pp = 20.0%` baseline) quietly tinted while dollar levels remain unshaded, right-aligned in tabular numerals?
-4. Are `.qe-caption-sr` captions hidden visually on toggled tables, ECharts plots refreshed cleanly on `Table -> Chart`, and `.va-scroll-cue` hidden whenever a table fits without horizontal overflow or prints?
+4. Are `.qe-caption-sr` captions hidden visually on toggled tables, ECharts plots refreshed cleanly on `Table/JSON -> Plot`, `.va-connection-receipt` populated with all 4 provenance facts (`producer`, `schema`, `wired_inputs`, `freshness_count`), and `.va-scroll-cue` hidden whenever a table fits without horizontal overflow or prints?
 5. Do all 51 hex tiles (`AL..WY` + `DC`) remain focusable (`tabindex="0"`) with adaptive `>= 4.5:1` ink contrast, and do prior-cycle rows carry explicit `*` `fallback_vintage` notes?
 
 

@@ -90,93 +90,102 @@
     syncScheduled = true;
     safeRaf(syncScrollCues);
   }
-
   const safeRaf = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 0));
-
+  const normalizeMode = (m) => (m === 'table' || m === 'json' ? m : 'plot');
+  function buildJsonSlice(p) {
+    const o = p && typeof p === 'object' ? p : {};
+    return { title: o.title || '', receipt: o.receipt || {}, headers: Array.isArray(o.headers) ? o.headers : [], rows: Array.isArray(o.rows) ? o.rows.slice(0, 20) : [], series: Array.isArray(o.series) ? o.series : [] };
+  }
   function setCardMode(card, mode) {
+    if (!card) return;
+    const nextMode = normalizeMode(mode);
     const chartPanel = card.querySelector('.va-card-chart-panel');
     const tablePanel = card.querySelector('.va-card-table-panel');
-    const btnChart = card.querySelector('[data-qe-view="chart"]');
-    const btnTable = card.querySelector('[data-qe-view="table"]');
+    const jsonPanel = card.querySelector('.va-card-json-panel');
+    if (!chartPanel || (!tablePanel && !jsonPanel) || (nextMode === 'table' && !tablePanel) || (nextMode === 'json' && !jsonPanel)) return;
+    const isPlot = nextMode === 'plot';
+    chartPanel.hidden = !isPlot;
+    if (tablePanel) (nextMode === 'table' ? tablePanel.removeAttribute('hidden') : tablePanel.setAttribute('hidden', 'until-found'));
+    if (jsonPanel) (nextMode === 'json' ? jsonPanel.removeAttribute('hidden') : jsonPanel.setAttribute('hidden', 'until-found'));
+    const switcher = card.querySelector('.va-chart-table-switch');
+    if (switcher) switcher.setAttribute('data-qe-mode', nextMode);
+    card.querySelectorAll('[data-qe-view]').forEach((btn) => {
+      const active = normalizeMode(btn.getAttribute('data-qe-view')) === nextMode;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('is-active', active);
+    });
     const edToggle = card.querySelector('[data-qe-editorial-toggle]');
-    if (!chartPanel || !tablePanel) return;
-    const showTable = mode === 'table';
-    chartPanel.hidden = showTable;
-    if (showTable) {
-      tablePanel.removeAttribute('hidden');
-    } else {
-      tablePanel.setAttribute('hidden', 'until-found');
-    }
-    if (btnChart) {
-      btnChart.setAttribute('aria-pressed', showTable ? 'false' : 'true');
-      btnChart.classList.toggle('is-active', !showTable);
-    }
-    if (btnTable) {
-      btnTable.setAttribute('aria-pressed', showTable ? 'true' : 'false');
-      btnTable.classList.toggle('is-active', showTable);
-    }
     if (edToggle) {
-      edToggle.textContent = showTable ? 'Show chart' : 'Show data table';
-      const targetId = showTable ? chartPanel.id : tablePanel.id;
-      if (targetId) edToggle.setAttribute('aria-controls', targetId);
+      const on = nextMode === 'table';
+      edToggle.textContent = on ? 'Show plot' : 'Show data table';
+      const tid = on ? chartPanel.id : (tablePanel ? tablePanel.id : '');
+      if (tid) edToggle.setAttribute('aria-controls', tid);
     }
-    if (!showTable && window.QuietEChartsAdapter && typeof window.QuietEChartsAdapter.refresh === 'function') {
+    const edJson = card.querySelector('[data-qe-editorial-json]');
+    if (edJson) {
+      const on = nextMode === 'json';
+      edJson.textContent = on ? 'Show plot' : 'Inspect JSON';
+      const jid = on ? chartPanel.id : (jsonPanel ? jsonPanel.id : '');
+      if (jid) edJson.setAttribute('aria-controls', jid);
+    }
+    if (isPlot && window.QuietEChartsAdapter && typeof window.QuietEChartsAdapter.refresh === 'function') {
       safeRaf(() => window.QuietEChartsAdapter.refresh(card.ownerDocument || document));
     }
     scheduleSyncScrollCues();
   }
 
   function readPayload(card) {
-    const el = card.querySelector('script.qe-export-payload');
+    const el = card && card.querySelector ? card.querySelector('script.qe-export-payload') : null;
     if (!el) return null;
     try { return JSON.parse(el.textContent || '{}'); } catch (_err) { return null; }
   }
 
   document.addEventListener('beforematch', (e) => {
-    const panel = e.target && e.target.closest ? e.target.closest('.va-card-table-panel') : null;
+    const panel = e.target && e.target.closest ? e.target.closest('.va-card-table-panel, .va-card-json-panel') : null;
     if (!panel) return;
-    const card = panel.closest('.qe-figure, .va-figure-card');
-    if (card) setCardMode(card, 'table');
+    const card = panel.closest('.va-figure-card, .qe-figure, .va-qe-card');
+    if (card) setCardMode(card, panel.classList.contains('va-card-json-panel') ? 'json' : 'table');
   });
 
   document.addEventListener('click', (e) => {
     if (!e.target || typeof e.target.closest !== 'function') return;
     const viewBtn = e.target.closest('[data-qe-view]');
     if (viewBtn) {
-      const card = viewBtn.closest('.qe-figure, .va-figure-card');
+      const card = viewBtn.closest('.va-figure-card, .qe-figure, .va-qe-card');
       if (card) setCardMode(card, viewBtn.getAttribute('data-qe-view'));
       return;
     }
 
-    const edBtn = e.target.closest('[data-qe-editorial-toggle], [data-qe-editorial-return]');
+    const edBtn = e.target.closest('[data-qe-editorial-toggle], [data-qe-editorial-json], [data-qe-editorial-return]');
     if (edBtn) {
-      const card = edBtn.closest('.qe-figure, .va-figure-card');
+      const card = edBtn.closest('.va-figure-card, .qe-figure, .va-qe-card');
       if (!card) return;
       if (edBtn.hasAttribute('data-qe-editorial-return')) {
-        setCardMode(card, 'chart');
-        const mainToggle = card.querySelector('[data-qe-editorial-toggle]');
+        const fromJson = Boolean(edBtn.closest('.va-card-json-panel'));
+        setCardMode(card, 'plot');
+        const mainToggle = card.querySelector(fromJson ? '[data-qe-editorial-json]' : '[data-qe-editorial-toggle]');
         if (mainToggle && mainToggle.focus) mainToggle.focus();
+      } else if (edBtn.hasAttribute('data-qe-editorial-json')) {
+        const jp = card.querySelector('.va-card-json-panel');
+        setCardMode(card, (jp && !jp.hasAttribute('hidden')) ? 'plot' : 'json');
       } else {
-        const tblPanel = card.querySelector('.va-card-table-panel');
-        const isTableOpen = Boolean(tblPanel && !tblPanel.hasAttribute('hidden'));
-        setCardMode(card, isTableOpen ? 'chart' : 'table');
+        const tp = card.querySelector('.va-card-table-panel');
+        setCardMode(card, (tp && !tp.hasAttribute('hidden')) ? 'plot' : 'table');
       }
       return;
     }
 
     const copyBtn = e.target.closest('[data-qe-copy]');
     if (copyBtn) {
-      const card = copyBtn.closest('.qe-figure, .va-figure-card');
-      if (!card) return;
-      const payload = readPayload(card);
+      const card = copyBtn.closest('.va-figure-card, .qe-figure, .va-qe-card');
+      const payload = card ? readPayload(card) : null;
       if (!payload) return;
       const kind = copyBtn.getAttribute('data-qe-copy');
-      const text = kind === 'ai' ? (payload.markdown || payload.tsv || '') : (payload.tsv || '');
+      const text = kind === 'ai' ? (payload.markdown || payload.tsv || '')
+        : (kind === 'json' ? JSON.stringify(buildJsonSlice(payload), null, 2).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') : (payload.tsv || ''));
       if (!text) return;
-      writeClipboard(text).then(
-        () => announceStatus(card, kind === 'ai' ? 'Copied for AI' : 'Copied data', false, copyBtn),
-        () => announceStatus(card, 'Copy failed', true, copyBtn),
-      );
+      const okMsg = kind === 'ai' ? 'Copied for AI' : (kind === 'json' ? 'Copied JSON' : 'Copied data');
+      writeClipboard(text).then(() => announceStatus(card, okMsg, false, copyBtn), () => announceStatus(card, 'Copy failed', true, copyBtn));
       return;
     }
 
@@ -197,6 +206,10 @@
     const sel = e.target && e.target.closest ? e.target.closest('[data-v22-scope-select]') : null;
     if (!sel) return;
     applyBriefScope(sel.closest('.va-question-brief'), sel.value);
+  });
+
+  document.addEventListener('submit', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.va-schema-form')) e.preventDefault();
   });
 
   document.addEventListener('keydown', (e) => {
@@ -222,21 +235,36 @@
     }
   }
 
+  function syncEditorialScopeReceipt(card, scopeText) {
+    if (!card || !scopeText) return;
+    const scopeStr = String(scopeText);
+    card.querySelectorAll('[data-receipt-field="wired_inputs"]').forEach((el) => { el.textContent = scopeStr; });
+    const payloadEl = card.querySelector('script.qe-export-payload');
+    const payload = readPayload(card);
+    if (!payload || !payloadEl) return;
+    const prevRec = payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : {};
+    payload.receipt = Object.assign({}, prevRec, { wired_inputs: [scopeStr], active_scope: scopeStr });
+    payloadEl.textContent = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+    const jsonText = JSON.stringify(buildJsonSlice(payload), null, 2);
+    card.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+  }
+
   function activateHexTile(tile) {
-    const stage = tile.closest('.va-figure-card, .qe-figure, .va-hex-stage') || tile.parentElement;
+    const stage = tile.closest('.va-figure-card, .qe-figure, .va-qe-card, .va-hex-stage') || tile.parentElement;
     if (!stage) return;
     stage.querySelectorAll('.va-hex-tile.is-selected').forEach((n) => n.classList.remove('is-selected'));
     tile.classList.add('is-selected');
     updateHexRing(tile.closest('svg'), tile);
-    const card = tile.closest('.va-figure-card, .qe-figure') || stage.parentElement;
+    const card = tile.closest('.va-figure-card, .qe-figure, .va-qe-card') || stage.parentElement;
+    const nm = tile.getAttribute('data-state-name') || '';
+    const ab = tile.getAttribute('data-state') || '';
     const ro = card ? card.querySelector('.va-hex-readout') : null;
     if (ro) {
-      const nm = tile.getAttribute('data-state-name') || '';
-      const ab = tile.getAttribute('data-state') || '';
       const fv = tile.getAttribute('data-full-value') || tile.getAttribute('data-value') || '';
       const note = tile.getAttribute('data-note') || '';
       ro.textContent = `${nm} (${ab}): ${fv}${note ? ' · ' + note : ''}`;
     }
+    syncEditorialScopeReceipt(card, ab ? `state=${ab}${nm ? ` (${nm})` : ''}` : nm);
   }
 
   function applyBriefScope(root, scope) {
@@ -271,6 +299,8 @@
       if (numEl) numEl.textContent = s.num || '';
       if (descEl) descEl.textContent = s.desc || '';
     });
+    const card = root.querySelector('[data-qe-card="v22-reading-hex-map"], .va-figure-card, .qe-figure, .va-qe-card') || root.closest('.va-figure-card, .qe-figure, .va-qe-card');
+    syncEditorialScopeReceipt(card, `scope=${scope}`);
     if (d.focus_state) {
       const tile = Array.from(root.querySelectorAll('.va-hex-tile')).find((el) => el.getAttribute('data-state') === d.focus_state);
       if (tile) activateHexTile(tile);
@@ -296,6 +326,116 @@
     }
   }
 
+  const NUM_CELL_RE = /^[+\-\u2212±$]?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:%|pp|B|M|k|bps|V|s|ms|kW))?$/;
+
+  function isNumericCol(rows, ci) {
+    if (ci === 0) return false;
+    let seen = false;
+    for (let i = 0; i < rows.length; i += 1) {
+      const txt = String(rows[i][ci] ?? '').trim();
+      if (!txt || txt === '—') continue;
+      if (!NUM_CELL_RE.test(txt)) return false;
+      seen = true;
+    }
+    return seen;
+  }
+
+  function buildExportStrings(title, subtitle, note, source, headers, rows) {
+    const tsvCell = (v) => String(v).replace(/[\t\r\n]/g, ' ');
+    const mdCell = (v) => String(v).replace(/\|/g, '/').replace(/[\r\n]/g, ' ');
+    const tsv = [headers.map(tsvCell).join('\t'), ...rows.map((r) => r.map(tsvCell).join('\t'))].join('\n');
+    const md = [`### ${title}`];
+    if (subtitle) md.push(`_${subtitle}_`);
+    if (headers.length && rows.length) {
+      md.push('', `| ${headers.map(mdCell).join(' | ')} |`, `| ${headers.map(() => '---').join(' | ')} |`, ...rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`));
+    }
+    if (note) md.push(`\n**Note:** ${note}`);
+    if (source) md.push(`**Source:** ${source}`);
+    return { tsv, markdown: md.join('\n') };
+  }
+
+  function rebuildCardTable(cardEl, headers, rows, title) {
+    const table = cardEl.querySelector('.va-card-table-panel table.qe-table, table.qe-table');
+    if (!table) return;
+    const cap = table.querySelector('caption');
+    if (cap && title) cap.textContent = title;
+    const numCols = headers.map((_, ci) => isNumericCol(rows, ci));
+    const thead = table.querySelector('thead') || table.appendChild(document.createElement('thead'));
+    const tbody = table.querySelector('tbody') || table.appendChild(document.createElement('tbody'));
+    const hRow = document.createElement('tr');
+    headers.forEach((h, ci) => {
+      const th = document.createElement('th');
+      th.setAttribute('scope', 'col');
+      if (numCols[ci]) th.className = 'num';
+      th.textContent = h;
+      hRow.appendChild(th);
+    });
+    thead.replaceChildren(hRow);
+    tbody.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr');
+      r.forEach((c, ci) => {
+        const cell = document.createElement(ci === 0 ? 'th' : 'td');
+        if (ci === 0) cell.setAttribute('scope', 'row');
+        else { if (numCols[ci]) cell.className = 'num'; if (headers[ci] !== undefined) cell.setAttribute('data-label', headers[ci]); }
+        cell.textContent = c;
+        tr.appendChild(cell);
+      });
+      return tr;
+    }));
+  }
+
+  function updateCardBacking(cardEl, next) {
+    if (!cardEl || !next || typeof next !== 'object') return null;
+    const prev = readPayload(cardEl) || {};
+    const headers = Array.isArray(next.headers) ? next.headers.map((h) => String(h ?? '')) : (Array.isArray(prev.headers) ? prev.headers : []);
+    const rows = Array.isArray(next.rows)
+      ? next.rows.map((r) => (Array.isArray(r) ? r.map((c) => (c === null || c === undefined || c === '' ? '—' : String(c))) : []))
+      : (Array.isArray(prev.rows) ? prev.rows : []);
+    const title = String((next.title !== undefined ? next.title : prev.title) || 'Quiet Evidence Figure');
+    const subtitle = String((next.subtitle !== undefined ? next.subtitle : prev.subtitle) || '');
+    const note = String((next.note !== undefined ? next.note : prev.note) || '');
+    const source = String((next.source !== undefined ? next.source : prev.source) || '');
+    const series = next.series !== undefined ? next.series : (prev.series !== undefined ? prev.series : []);
+    const pRec = prev.receipt && typeof prev.receipt === 'object' ? prev.receipt : {};
+    const nRec = next.receipt && typeof next.receipt === 'object' ? next.receipt : {};
+    const wiredRaw = nRec.wired_inputs !== undefined ? nRec.wired_inputs : pRec.wired_inputs;
+    const wiredInputs = Array.isArray(wiredRaw) ? wiredRaw.map(String) : (wiredRaw ? [String(wiredRaw)] : ['static spec']);
+    const rawCount = nRec.sample_count !== undefined && nRec.sample_count !== null ? Number(nRec.sample_count) : rows.length;
+    const count = Number.isFinite(rawCount) ? rawCount : rows.length;
+    const receipt = {
+      producer: String(nRec.producer ?? pRec.producer ?? 'compile_evidence.py'),
+      schema: String(nRec.schema ?? pRec.schema ?? '$schema'),
+      wired_inputs: wiredInputs,
+      freshness: String(nRec.freshness ?? pRec.freshness ?? 'Build snapshot'),
+      sample_count: count,
+    };
+    const { tsv, markdown } = buildExportStrings(title, subtitle, note, source, headers, rows);
+    const merged = { title, subtitle, note, source, tsv, markdown, headers, rows, series, receipt };
+    let payloadEl = cardEl.querySelector('script.qe-export-payload');
+    if (!payloadEl) {
+      payloadEl = Object.assign(document.createElement('script'), { type: 'application/json', className: 'qe-export-payload' });
+      cardEl.appendChild(payloadEl);
+    }
+    payloadEl.textContent = JSON.stringify(merged).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+    rebuildCardTable(cardEl, headers, rows, title);
+    cardEl.querySelectorAll('[data-qe-row-count]').forEach((el) => { el.textContent = `N = ${count} rows`; });
+    const fields = { producer: receipt.producer, schema: receipt.schema, wired_inputs: wiredInputs.join(', '), freshness_count: `${receipt.freshness} · N = ${count}` };
+    Object.keys(fields).forEach((k) => cardEl.querySelectorAll(`[data-receipt-field="${k}"]`).forEach((el) => { el.textContent = fields[k]; }));
+    const jsonText = JSON.stringify(buildJsonSlice(merged), null, 2);
+    cardEl.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+    const warmupMin = typeof next.warmup_min === 'number' && next.warmup_min >= 0 ? next.warmup_min : 10;
+    const stateMsg = count === 0 ? 'No matching records (N = 0)' : (count < warmupMin ? `Warming up — ${count} samples collected` : '');
+    cardEl.querySelectorAll('.va-receipt-state, [data-qe-state-msg]').forEach((el) => {
+      el.textContent = stateMsg;
+      if (stateMsg) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
+      el.classList.toggle('is-empty', count === 0);
+      el.classList.toggle('is-warmup', count > 0 && count < warmupMin);
+    });
+    scheduleSyncScrollCues();
+    return merged;
+  }
+
+  window.QuietCardExport = { setMode: setCardMode, updateBacking: updateCardBacking, parsePayload: readPayload };
   if (typeof window.addEventListener === 'function') window.addEventListener('resize', scheduleSyncScrollCues, { passive: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scheduleSyncScrollCues);
   else scheduleSyncScrollCues();

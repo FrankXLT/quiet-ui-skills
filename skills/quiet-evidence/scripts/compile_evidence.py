@@ -115,6 +115,9 @@ def _wrap_standalone_html(body_html: str, title: str, theme: str, medium: str) -
             "docs/bench/evidence-bench.css",
             "src/css/17-editorial-research-brief.css",
             "src/css/18-editorial-print-rules.css",
+            "src/css/19-alarm-lifecycle.css",
+            "src/css/20-wave2-archetypes.css",
+            "src/css/21-workbench-craft.css",
         ),
     ) or _FALLBACK_TOKENS_CSS
     js = _load_bundle_asset(

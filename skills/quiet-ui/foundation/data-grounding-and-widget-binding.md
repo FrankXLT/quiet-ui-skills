@@ -76,25 +76,236 @@ Interfaces shipped with Quiet UI represent the **host application**, never Quiet
 
 ---
 
-## 6. Concrete Grounding Examples (Right vs. Wrong)
+## 6. Per-Plot Three-Stop Backing Layer (`Plot | Table | JSON`) & Connection Receipt
 
-Compare how an agent handles partial telemetry without fabricating fields or stripping density:
+Analytical surfaces must let operators verify every plotted point against tabular rows and raw schema-valid JSON without leaving the card—while keeping single-value KPI tiles uncluttered.
 
-### 6.1 Hero Pool Cards (Quota & Compute Monitors)
-- **Wrong**: Copying a partner-pool daily allocation badge (`Target 14.28% partner/d`) onto an unlimited compute card that has no daily target, putting `.va-kpi-gauge-track` bars on cumulative unbounded tokens/steps, and padding card footers with repo lint counts.
-- **Right**: Use `.va-kpi-gauge-card` bound strictly to `pool.used_tokens / pool.limit_tokens` and `pool.pct` (rendering the target pin *only* on cards with matching `pool.daily_target_pct != null`), use trackless `.va-kpi-card` tiles for unbounded cumulative totals, and keep engineering lint counts solely inside a dedicated CI Audit page.
+### 6.1 Strict Applicability Rule (`Plot | Table | JSON`)
+- **Permitted Only on Multi-Point Analytical Figures**: Render the 3-stop `.va-tab-strip` switcher (`Plot | Table | JSON`) **exclusively** on multi-point charts, time-series plots, distributions, Sankeys, and analytical figures.
+- **Forbidden on Scalar & Chrome Elements**: **Never** attach `Plot | Table | JSON` switchers to KPI cards (`.va-kpi-card`, `.va-kpi-gauge-card`), scalar stat strips, navigation links, or settings panels.
 
-### 6.2 Post-Restart Execution Telemetry & Historical Runs
-- **Wrong**: Plotting a `3`-call post-restart memory buffer as a steady convergence chart alongside 90-day runs marked as "violations" against yesterday's `120`-step ceiling, plus a hardcoded 6-row `demoRows = [...]` JS fixture for `?demo=1`.
-- **Right**: Show **`Warming up — 3 samples collected`** (`uptime 14m`) for the live buffer, annotate historical runs as `"Pre-policy baseline (120-step ceiling effective 2026-11-20)"` or filter violations to `ts >= policy_effective`, and load `?demo=1` exclusively from a timestamped server snapshot (`Recorded Snapshot — YYYY-MM-DD (Sanitized)`).
+### 6.2 The 4-Fact Connection Receipt
+Every multi-point plot card MUST expose a compact provenance footer (or `<details class="qe-data-contract">`) displaying four concrete facts:
 
-### 6.3 Clinical & Building Telemetry (Non-Software Domains)
-- **Clinical SpO2 / Bedside Ward**: Bind numeric gauge to `patient.spo2_pct` (`min: 70`, `max: 100`) and ordered alarm bound `patient.spo2_low_limit`; if arterial pH lab draw is older than `4h` or absent, render `Last lab >4h ago (—)` instead of interpolating a curve or synthesizing a normal value.
-- **Solar & Microgrid Controller**: When inverter BMS drops off CAN bus (`bms_soc == null`), freeze gauge fill in neutral muted ink without false status urgency and show `Warming up — 0 samples collected` / `BMS offline`, preserving prior logged timestamp without carrying forward a stale `"100% Charged"` badge.
+| Receipt Fact | Required Content | Example Value |
+| :--- | :--- | :--- |
+| **1. Backend Producer** | Exact route, RPC, or Python/Go handler symbol | `GET /api/v1/telemetry/latency (telemetry.get_series)` |
+| **2. Schema** | Canonical `urn:quiet-ui:schema:v9:*` or OpenAPI/Pydantic model | `urn:quiet-ui:schema:v9:latency-series` (`LatencySeriesResponse`) |
+| **3. Wired Inputs** | Exact scoped DOM control IDs and active query params | `#win-range=24h, #svc-filter=auth-api` |
+| **4. Freshness & Sample Count** | Last-updated UTC timestamp + sample count `N` | `2026-12-07 12:40 UTC · n = 148` (or `Warming up — 4 samples collected`) |
+
+### 6.3 Lockstep Sync, Responsive Parity & `window.QuietCardExport.updateBacking`
+- **Single-Buffer Lockstep**: Switching between `Plot`, `Table`, and `JSON` reads one validated payload without re-fetching or recomputing divergent totals (`KPI == Sum(Plot) == Table == JSON.rows.length`).
+- **Responsive Viewport Parity (`390px` / `900px` / `1440px`)**: Keep `.va-tab-strip` + receipt facts inside a wrapping `.va-pane-hdr` / card footer so zero tabs clip at `390px` (`[PANE_CONTROL_CLIPPED]`). Table mode wraps inside `.va-table-wrap` without horizontal desktop overflow (`>= 1280px`), and JSON mode renders inside `<pre class="va-json-view">`.
+- **Empty (`N === 0`) & Warmup (`N < 10`) Handling**: When `N === 0`, route all three stops to `.va-empty-state[data-kind="first-run|filtered"]` (`Clear filters` CTA when filtered); when `0 < N < 10`, disclose `Warming up — N samples collected` inside the Connection Receipt and omit steady-state trend badges across `Plot`, `Table`, and `JSON`.
+
+```javascript
+// Sync Plot, Table, JSON tabs, CSV/JSON export buffers, and 4-fact Connection Receipt in lockstep
+window.QuietCardExport.updateBacking(cardEl, {
+  producer: 'GET /api/v1/telemetry/latency',
+  schema: 'urn:quiet-ui:schema:v9:latency-series',
+  wiredInputs: { window: '#latency-win-select', service: '#latency-svc-filter' },
+  updatedAtUtc: payload.updated_at_utc,
+  sampleCount: payload.points.length, // triggers warmup notice if < 10; empty state if === 0
+  stale: Boolean(payload.from_cache),
+  columns: [
+    { key: 'ts', label: 'Timestamp (UTC)' },
+    { key: 'p50_ms', label: 'P50 (ms)', unit: 'ms' },
+    { key: 'p99_ms', label: 'P99 (ms)', unit: 'ms' },
+  ],
+  rows: payload.points,
+  jsonPayload: payload,
+});
+```
 
 ---
 
-## 7. Interactive Spec Disclosure & Auditor Enforcement
+## 7. Schema-Bound Form Controllers (Zero Formula Drift)
+
+Never scatter ad-hoc JSX arithmetic (`rows.reduce(...)`) or freehand template string formatting across read-only summary tiles and drawers. Hydrate **both** read-only telemetry readouts and interactive parameter editors from one validated backend schema contract.
+
+### 7.1 React + TypeScript Blueprint (OpenAPI / Pydantic -> Zod + React Hook Form)
+1. **Generate Zero-Runtime Types**: Derive TypeScript interfaces directly from the backend OpenAPI / Pydantic JSON Schema (e.g., `openapi-typescript`) and validate boundary payloads with `zod` before rendering.
+2. **Hydrate Read-Only Views via `useForm`**: Bind scalar summary panels and non-modal inspector drawers through React Hook Form `useForm({ values: validatedPayload, resolver: zodResolver(Schema) })`.
+3. **Read Strictly by Typed Field Path**: Render every scalar readout through `watch(...)` / `useWatch(...)` or `<output {...register('...')}>`. When a read-only diagnostic view promotes to an interactive what-if parameter editor, field paths and validation bounds remain identical.
+
+```tsx
+import { useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+
+// Generated from backend Pydantic/OpenAPI schema: LatencySummaryResponse
+const LatencySummarySchema = z.object({
+  schema: z.literal('urn:quiet-ui:schema:v9:latency-series'),
+  producer: z.string(),
+  updated_at_utc: z.string(),
+  sample_count: z.number().int().nonnegative(),
+  summary: z.object({
+    p50_ms: z.number().nonnegative(),
+    p99_ms: z.number().nonnegative(),
+    ceiling_ms: z.number().positive(),
+  }),
+});
+type LatencySummary = z.infer<typeof LatencySummarySchema>;
+
+export function LatencySummaryForm({ rawPayload, cardRef }: { rawPayload: unknown; cardRef: React.RefObject<HTMLElement> }) {
+  const validated = LatencySummarySchema.parse(rawPayload);
+  const { register, watch } = useForm<LatencySummary>({
+    values: validated,
+    resolver: zodResolver(LatencySummarySchema),
+    mode: 'onBlur',
+  });
+  const sampleCount = watch('sample_count');
+
+  useEffect(() => {
+    if (cardRef.current && window.QuietCardExport) {
+      window.QuietCardExport.updateBacking(cardRef.current, {
+        producer: validated.producer,
+        schema: validated.schema,
+        sampleCount,
+        updatedAtUtc: validated.updated_at_utc,
+        jsonPayload: validated,
+      });
+    }
+  }, [cardRef, validated, sampleCount]);
+
+  return (
+    <form className="va-schema-form" data-schema={validated.schema} data-producer={validated.producer}>
+      <div className="va-kpi-grid">
+        <div className="va-kpi-card">
+          <label htmlFor="ro-p50" className="va-kicker">P50 Latency (ms)</label>
+          <output id="ro-p50" className="va-nums" {...register('summary.p50_ms')}>{watch('summary.p50_ms')}</output>
+        </div>
+        <div className="va-kpi-card">
+          <label htmlFor="ro-p99" className="va-kicker">P99 Latency (ms)</label>
+          <output id="ro-p99" className="va-nums" {...register('summary.p99_ms')}>{watch('summary.p99_ms')}</output>
+        </div>
+      </div>
+      <p className="va-meta-inline">
+        {sampleCount < 10 ? `Warming up — ${sampleCount} samples collected` : `n = ${sampleCount} · Ceiling ${watch('summary.ceiling_ms')} ms`}
+      </p>
+    </form>
+  );
+}
+```
+
+### 7.2 Vanilla HTML, Python & Go Blueprint (`<form class="va-schema-form">` + `<output>`)
+For server-rendered HTML, Python FastAPI/CLI outputs, or Go HTTP services without a React bundler, bind read-only scalar summaries with `<form class="va-schema-form" data-schema="..." data-producer="...">` and `<output name="..." data-field-path="...">` hydrated from one validated JSON payload matching Python Pydantic `model_dump(mode="json")` or Go `json:"..."` struct tags.
+
+```python
+# Python (Pydantic v2) & Go struct parity: exact field paths match DOM data-field-path
+from pydantic import BaseModel, Field
+
+class LatencySummary(BaseModel):
+    p50_ms: float = Field(ge=0)
+    p99_ms: float = Field(ge=0)
+    ceiling_ms: float = Field(gt=0)
+
+class LatencyEnvelope(BaseModel):
+    schema_id: str = Field(alias="schema", default="urn:quiet-ui:schema:v9:latency-series")
+    producer: str
+    updated_at_utc: str
+    sample_count: int = Field(ge=0)
+    summary: LatencySummary
+```
+
+```html
+<form class="va-schema-form"
+      data-schema="urn:quiet-ui:schema:v9:latency-series"
+      data-producer="GET /api/v1/telemetry/latency">
+  <div class="va-kpi-grid">
+    <div class="va-kpi-card">
+      <label for="out-p50" class="va-kicker">P50 Latency (ms)</label>
+      <output id="out-p50" name="summary.p50_ms" data-field-path="summary.p50_ms" class="va-nums">—</output>
+    </div>
+    <div class="va-kpi-card">
+      <label for="out-p99" class="va-kicker">P99 Latency (ms)</label>
+      <output id="out-p99" name="summary.p99_ms" data-field-path="summary.p99_ms" class="va-nums">—</output>
+    </div>
+  </div>
+  <output name="sample_count" data-field-path="sample_count" class="va-meta-inline">Warming up — 0 samples collected</output>
+</form>
+```
+
+```javascript
+// Hydrate any .va-schema-form deterministically from one validated server/CLI JSON object
+function hydrateSchemaForm(formEl, payload) {
+  const resolvePath = (obj, path) =>
+    path.split('.').reduce((acc, k) => (acc != null && k in acc ? acc[k] : undefined), obj);
+
+  formEl.querySelectorAll('output[data-field-path]').forEach((outEl) => {
+    const val = resolvePath(payload, outEl.dataset.fieldPath);
+    if (outEl.dataset.fieldPath === 'sample_count') {
+      const n = Number(val ?? 0);
+      outEl.textContent = n < 10 ? `Warming up — ${n} samples collected` : `n = ${n}`;
+      return;
+    }
+    outEl.textContent = val === null || val === undefined ? '—' : String(val);
+  });
+}
+```
+
+---
+
+## 8. Physical Control Scoping
+
+Controls must live in the exact visual container they mutate so operators never misread which plots respond to a filter or range change:
+
+1. **Co-Location Mandate**: Every filter, dropdown, range selector, or chip strip MUST reside **INSIDE** the mutated plot/table card—or share a direct hairline `.va-pane-hdr` or `.va-side-rail` boundary with the exact pane it mutates.
+2. **Ban Silent Global Topbars**: **Never** place controls in a detached global `.va-shell-topbar` when they mutate only one hidden sub-table, a single drawer tab, or silently leave adjacent charts on the same canvas un-updated.
+3. **Receipt Traceability**: Every scoped control's DOM `id` and current value MUST appear in the `Wired Inputs` line of every plot's Connection Receipt that it mutates.
+
+| Control Scope | Permitted Placement | Mandatory Receipt & Behavior Contract |
+| :--- | :--- | :--- |
+| **Page-Wide Invariant** (tenant, global time horizon) | `.va-shell-topbar` or `.va-side-rail` | MUST mutate **all** sibling KPIs, charts, and tables on the stage; listed in every plot's `Wired Inputs` |
+| **Pane / Multi-Card Group** | Direct hairline `.va-pane-hdr` above the `.va-pane` | Controls only the cards inside that `.va-pane`; never leaks side effects to sibling panes |
+| **Single-Plot Filter / Series Toggle** | Inside the card header adjacent to `Plot \| Table \| JSON` | Updates that card's `Plot`, `Table`, `JSON`, and `Wired Inputs` receipt in lockstep |
+
+```html
+<section class="va-pane" aria-labelledby="latency-pane-title">
+  <header class="va-pane-hdr">
+    <h2 id="latency-pane-title">Service Latency Distribution</h2>
+    <div class="va-toolbar-joined">
+      <label for="latency-win-select" class="va-field-label">Window</label>
+      <select id="latency-win-select" class="va-select">
+        <option value="24h">Last 24h</option>
+        <option value="7d">Last 7d</option>
+      </select>
+      <div class="va-tab-strip" role="tablist" aria-label="Latency backing view">
+        <button type="button" class="va-tab" role="tab" aria-selected="true">Plot</button>
+        <button type="button" class="va-tab" role="tab" aria-selected="false">Table</button>
+        <button type="button" class="va-tab" role="tab" aria-selected="false">JSON</button>
+      </div>
+    </div>
+  </header>
+  <div class="va-pane-body">
+    <!-- Chart / Table / JSON backing container + 4-fact Connection Receipt footer -->
+  </div>
+</section>
+```
+
+---
+
+## 9. Concrete Grounding Examples (Right vs. Wrong)
+
+Compare how an agent handles partial telemetry without fabricating fields or stripping density:
+
+### 9.1 Hero Pool Cards (Quota & Compute Monitors)
+- **Wrong**: Copying a partner-pool daily allocation badge (`Target 14.28% partner/d`) onto an unlimited compute card that has no daily target, putting `.va-kpi-gauge-track` bars on cumulative unbounded tokens/steps, and adding a `Plot | Table | JSON` switcher onto a 1-number KPI tile.
+- **Right**: Use `.va-kpi-gauge-card` bound strictly to `pool.used_tokens / pool.limit_tokens` and `pool.pct` (rendering the target pin *only* on cards with matching `pool.daily_target_pct != null`), use trackless `.va-kpi-card` tiles with `<output data-field-path="...">` for unbounded cumulative totals, and reserve `Plot | Table | JSON` exclusively for multi-point analytical charts.
+
+### 9.2 Post-Restart Execution Telemetry & Historical Runs
+- **Wrong**: Plotting a `3`-call post-restart memory buffer as a steady convergence chart alongside 90-day runs marked as "violations" against yesterday's `120`-step ceiling, wiring a global topbar dropdown that silently filters only a collapsed sub-table, and shipping a 6-row `demoRows = [...]` JS fixture for `?demo=1`.
+- **Right**: Show **`Warming up — 3 samples collected`** (`uptime 14m`) in the Connection Receipt and `Plot | Table | JSON` backing buffer, annotate historical runs as `"Pre-policy baseline (120-step ceiling effective 2026-11-20)"` or filter violations to `ts >= policy_effective`, scope the service filter directly inside the chart's `.va-pane-hdr`, and load `?demo=1` exclusively from a timestamped server snapshot (`Recorded Snapshot — YYYY-MM-DD (Sanitized)`).
+
+### 9.3 Clinical & Building Telemetry (Non-Software Domains)
+- **Clinical SpO2 / Bedside Ward**: Bind numeric gauge to `patient.spo2_pct` (`min: 70`, `max: 100`) and ordered alarm bound `patient.spo2_low_limit` via `<output data-field-path="patient.spo2_pct">`; if arterial pH lab draw is older than `4h` or absent, render `Last lab >4h ago (—)` instead of interpolating a curve or synthesizing a normal value.
+- **Solar & Microgrid Controller**: When inverter BMS drops off CAN bus (`bms_soc == null`), freeze gauge fill in neutral muted ink without false status urgency and show `Warming up — 0 samples collected` / `BMS offline`, preserving prior logged timestamp inside the Connection Receipt without carrying forward a stale `"100% Charged"` badge.
+
+---
+
+## 10. Interactive Spec Disclosure & Auditor Enforcement
 
 Every specimen in `docs/bench/evidence-bench.html` exposes a compact `<details class="qe-data-contract">Data Inputs &amp; Honest Fallback</details>` contract listing required fields, optional slots to omit when null, and warmup fallback wording.
 
@@ -114,7 +325,7 @@ The auditor enforces terminal `@layer utilities` `.hidden` placement (`[HIDDEN_L
 
 ---
 
-## 8. Pre-Render Sign-Off Checklist
+## 11. Pre-Render Sign-Off Checklist
 
 1. **Field Verification**: Have you inspected exact field names, units, and nullable keys in every endpoint backing this view?
 2. **Traceability**: Does every KPI card, table column, and chart trace point directly to a documented field in your Data-to-Widget Binding Map?
@@ -124,6 +335,9 @@ The auditor enforces terminal `@layer utilities` `.hidden` placement (`[HIDDEN_L
 6. **Cyclical & Showcase Privacy Hygiene**: Do cyclical charts plot `Min–Max` whiskers + `Active Avg` + `Recent` in consistent units (`buildCyclicalWhiskerOption`), and are public showcases sanitized via `SHA-256[:12]` + a `0`-match grep gate?
 7. **Chrome & Density Purity**: Is application chrome free of `> 2` density stops (`[DENSITY_STOP_SPRAWL]`), footer clutter (`[RAIL_FOOTER_CLUTTER]`), emojis, jargon, `Quiet` badges, and `brain:` IDs?
 8. **Snapshot Purity**: Are preview/demo states loaded cleanly without inline mock JS arrays or static `.json` fixture files alongside app code (`[JSON_MOCK_FIXTURE]`)?
+9. **Per-Plot `Plot | Table | JSON` & Connection Receipt**: Is the 3-stop switcher limited strictly to multi-point analytical plots, synced via `window.QuietCardExport.updateBacking(card, state)`, with all 4 Connection Receipt facts (`Producer`, `Schema`, `Wired Inputs`, `Freshness & N`) intact across `390px`/`900px`/`1440px`?
+10. **Schema-Bound Form Hydration**: Are read-only scalar summaries and inspector drawers hydrated from one validated backend schema via React Hook Form + Zod (`watch`/`<output>`) or `<form class="va-schema-form">` + `<output data-field-path="...">` with zero freehand formula drift?
+11. **Physical Control Scoping**: Does every filter, dropdown, and chip strip reside inside—or share a direct hairline `.va-pane-hdr` / `.va-side-rail` with—the exact container/plot it mutates?
 
 > [!NOTE]
 > **Conservation Over Decoration**: Whenever payload telemetry is incomplete, post-restart, or pre-policy, Quiet UI preserves interface credibility by omitting unbacked annotations, holding warmup bounds neutral, and letting empty state communicate honestly rather than synthesizing plausible-looking numbers.

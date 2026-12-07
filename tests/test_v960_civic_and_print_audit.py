@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,27 @@ from compile_evidence import compile_spec  # noqa: E402
 
 def _has_chrome() -> bool:
     return bool(shutil.which("chromium") or shutil.which("google-chrome") or os.environ.get("CHROME_BIN"))
+
+
+def _receipt_counts(html_text: str) -> list[int]:
+    class _P(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__()
+            self.counts, self.d, self.c = [], 0, [0, 0, 0, 0]
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            if self.d == 0 and "va-connection-receipt" in (dict(attrs).get("class") or "").split():
+                self.d, self.c = 1, [0, 0, 0, 0]
+            elif self.d > 0:
+                self.c = [self.c[0] + (tag == "dt"), self.c[1] + (tag == "li"), self.c[2] + (tag == "tr"), self.c[3] + (self.d == 1)]
+                self.d += tag not in {"br", "hr", "img", "input", "meta", "link"}
+        def handle_endtag(self, tag: str) -> None:
+            if self.d > 0:
+                self.d -= 1
+                if self.d == 0:
+                    self.counts.append(self.c[0] or self.c[1] or self.c[2] or self.c[3])
+    p = _P()
+    p.feed(html_text)
+    return p.counts
 
 
 class TestCivicCompilersAndExport(unittest.TestCase):
@@ -78,28 +100,22 @@ class TestCivicCompilersAndExport(unittest.TestCase):
 
         for idx in (0, 1, 3):
             frag = compile_spec(specs[idx])
-            self.assertIn('data-qe-view="table"', frag)
-            self.assertIn('qe-caption-sr', frag)
-            self.assertIn('class="num"', frag)
-            self.assertIn('hidden="until-found"', frag)
-            self.assertIn('data-qe-copy="ai"', frag)
+            for needle in ('data-qe-view="plot"', 'data-qe-view="table"', 'data-qe-view="json"', "va-card-json-panel", "va-connection-receipt", "qe-caption-sr", 'class="num"', 'hidden="until-found"', 'data-qe-copy="ai"'):
+                self.assertIn(needle, frag)
+            self.assertNotIn('data-qe-view="chart"', frag)
+            self.assertEqual(_receipt_counts(frag), [4])
 
         ed_frag = compile_spec(specs[0], rigor="L1", theme="white", chrome="editorial", include_spec_drawer=False)
-        self.assertIn("is-editorial", ed_frag)
-        self.assertNotIn("va-card-actions", ed_frag)
-        self.assertIn("data-qe-editorial-toggle", ed_frag)
-        self.assertIn("Show data table", ed_frag)
-        self.assertIn("va-editorial-footer-line", ed_frag)
-        self.assertIn('<div class="va-card-table-panel" id=', ed_frag)
-        self.assertNotIn("va-card-table-panel va-table-wrap", ed_frag)
+        for needle in ("is-editorial", "data-qe-editorial-toggle", "Show data table", "data-qe-editorial-json", "Inspect JSON", "va-editorial-footer-line", '<div class="va-card-table-panel" id=', "va-card-json-panel", "va-connection-receipt"):
+            self.assertIn(needle, ed_frag)
+        self.assertTrue("va-card-actions" not in ed_frag and "va-card-table-panel va-table-wrap" not in ed_frag)
+        self.assertEqual(_receipt_counts(ed_frag), [4])
 
-        for p_rel in (
-            "content/corpora/02-cloud-cyber-and-ai-ops/evidence/v06_ai_calibration_plot.json",
-            "content/corpora/04-civic-finance-and-stem-learning/evidence/v11_treasury_drawdown_plot.json",
-        ):
+        for p_rel in ("content/corpora/02-cloud-cyber-and-ai-ops/evidence/v06_ai_calibration_plot.json", "content/corpora/04-civic-finance-and-stem-learning/evidence/v11_treasury_drawdown_plot.json"):
             curve_frag = compile_spec(REPO_ROOT / p_rel, rigor="L3", medium="m3")
-            self.assertIn('data-qe-view="table"', curve_frag)
-            self.assertIn("± u_y", curve_frag)
+            for needle in ('data-qe-view="plot"', 'data-qe-view="table"', 'data-qe-view="json"', "va-card-json-panel", "va-connection-receipt", "± u_y"):
+                self.assertIn(needle, curve_frag)
+            self.assertEqual(_receipt_counts(curve_frag), [4])
 
 
 class TestV960EditorialAndPrintGatesCDP(unittest.TestCase):
@@ -118,6 +134,21 @@ class TestV960EditorialAndPrintGatesCDP(unittest.TestCase):
             if os.environ.get("QUIET_REQUIRE_CDP") == "1":
                 raise AssertionError("QUIET_REQUIRE_CDP=1 requires Chromium/Chrome")
             self.skipTest("Chrome/Chromium absent")
+
+    def _check_json_panel_cdp(self, driver: Any, scope: str, editorial: bool = False) -> None:
+        sel_b = "[data-qe-editorial-json]" if editorial else '[data-qe-view="json"]'
+        res = driver.execute_script(
+            "const r=arguments[0]?document.querySelector(arguments[0]):document,b=r?.querySelector(arguments[1]),j=r?.querySelector('.va-card-json-panel'),t=r?.querySelector('.va-card-table-panel');"
+            "if(!b||!j)return null;const iTxt=b.textContent.trim(),iHid=j.hasAttribute('hidden'),noC=!r.querySelector('[data-qe-view=\"chart\"]'),pTxt=r.querySelector('[data-qe-view=\"plot\"]')?.textContent.trim()||'';"
+            "b.click();const rc=j.querySelector('.va-connection-receipt'),facts=rc?(rc.querySelectorAll('dt').length||rc.querySelectorAll('li').length||rc.querySelectorAll('tr').length||rc.children.length):0;"
+            "const oVis=!j.hasAttribute('hidden'),tHid=!t||t.hasAttribute('hidden'),pBdr=parseFloat(getComputedStyle(j).borderTopWidth),rcH=rc?rc.getBoundingClientRect().height:0;"
+            "(r.querySelector(arguments[2])||b).click();return {iTxt,iHid,noC,pTxt,oVis,tHid,pBdr,facts,rcH,eHid:j.hasAttribute('hidden'),eTHid:!t||t.hasAttribute('hidden'),eTxt:b.textContent.trim()};",
+            scope, sel_b, sel_b if editorial else '[data-qe-view="plot"]',
+        )
+        exp = "Inspect JSON" if editorial else "JSON"
+        self.assertTrue(res and res["iHid"] and res["noC"] and res["oVis"] and res["tHid"] and res["eHid"] and res["eTHid"], res)
+        self.assertEqual((res["pBdr"], res["facts"], res["iTxt"], res["eTxt"]), (0.0, 4, exp, exp), res)
+        self.assertTrue(res["rcH"] > 0.0 and (editorial or res["pTxt"] == "Plot"), res)
 
     def _check_v22_path_a_and_table(self, driver: Any, root_url: str, by_cls: Any, set_viewport_fn: Any) -> None:
         set_viewport_fn(driver, 1440, 900, 1)
@@ -159,7 +190,7 @@ class TestV960EditorialAndPrintGatesCDP(unittest.TestCase):
             " pBdr:parseFloat(getComputedStyle(p).borderTopWidth), inWrap:!!(w&&w.contains(bar)), gap:wr.top-rr.bottom, rDelta:Math.abs(wr.right-rr.right)};"
         )
         self.assertTrue(tbl_chk["vis"] and not tbl_chk["inWrap"] and tbl_chk["pBdr"] == 0.0, tbl_chk)
-        self.assertEqual((tbl_chk["rows"], tbl_chk["btnTxt"], tbl_chk["align"]), (51, "Show chart", "right"))
+        self.assertEqual((tbl_chk["rows"], tbl_chk["btnTxt"], tbl_chk["align"]), (51, "Show plot", "right"))
         self.assertLessEqual(tbl_chk["capW"], 2.0)
         self.assertGreaterEqual(tbl_chk["gap"], 4.0, tbl_chk)
         self.assertLessEqual(tbl_chk["rDelta"], 1.0, tbl_chk)
@@ -168,6 +199,7 @@ class TestV960EditorialAndPrintGatesCDP(unittest.TestCase):
             "return {txt:t.textContent, focused:document.activeElement===t, hid:document.querySelector('#v22-map .va-card-table-panel').hasAttribute('hidden')};"
         )
         self.assertEqual(ret_chk, {"txt": "Show data table", "focused": True, "hid": True})
+        self._check_json_panel_cdp(driver, "#v22-map", editorial=True)
 
         copy_link = driver.find_element(by_cls.CSS_SELECTOR, '#v22-map [data-qe-copy="ai"]')
         w_before = float(copy_link.rect["width"])
@@ -221,7 +253,8 @@ class TestV960EditorialAndPrintGatesCDP(unittest.TestCase):
         self.assertIn(v11_tbl["hA"], {"left", "start"})
         self.assertIn(v11_tbl["rA"], {"left", "start"})
         self.assertEqual((v11_tbl["rl0"], v11_tbl["rl7"]), ("1", "8"))
-        driver.execute_script("document.querySelector('[data-qe-view=\"chart\"]').click();")
+        self._check_json_panel_cdp(driver, "")
+        driver.execute_script("document.querySelector('[data-qe-view=\"plot\"]').click();")
         self.assertTrue(driver.execute_script("return document.querySelector('.va-card-table-panel').hasAttribute('hidden');"))
         driver.switch_to.default_content()
 
@@ -234,7 +267,8 @@ class TestV960EditorialAndPrintGatesCDP(unittest.TestCase):
             "return {ok:!p.hasAttribute('hidden')&&p.querySelectorAll('tbody tr').length===10,rA:getComputedStyle(r0).textAlign,r0Txt:r0.textContent.trim()};"
         )
         self.assertTrue(v06_tbl["ok"] and v06_tbl["r0Txt"] == "0.05" and v06_tbl["rA"] in {"left", "start"}, v06_tbl)
-        driver.execute_script("document.querySelector('#w02-v06-ai-calibration-plot [data-qe-view=\"chart\"]').click();")
+        self._check_json_panel_cdp(driver, "#w02-v06-ai-calibration-plot")
+        driver.execute_script("document.querySelector('#w02-v06-ai-calibration-plot [data-qe-view=\"plot\"]').click();")
         self.assertTrue(driver.execute_script("return document.querySelector('#w02-v06-ai-calibration-plot .va-card-table-panel').hasAttribute('hidden');"))
         driver.switch_to.default_content()
 

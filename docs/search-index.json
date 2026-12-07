@@ -11,7 +11,7 @@
       "pillar": "projects",
       "title": "Quiet User Interface Skills",
       "category": "Overview",
-      "summary": "Quiet User Interface Skills gives developers and AI coding agents a zero-dependency design system, calibrated SVG chart and diagram compilers, clear everyday framing, and...",
+      "summary": "Quiet User Interface Skills gives developers and AI coding agents a zero-dependency design system, schema-bound read-only form controllers, calibrated 3-stop Plot | Table |...",
       "keywords": [
         "quiet-ui",
         "quiet-evidence",
@@ -37,7 +37,7 @@
       "pillar": "projects",
       "title": "Calm Layouts & Automatic Quality Checks",
       "category": "Highlight",
-      "summary": "Ship clean pages across phones, tablets, desktops, and printouts in 4 readable themes with accessible forms, helpful empty states, and automated layout checks before merge.",
+      "summary": "Ship clean pages across phones, tablets, desktops, and printouts in 4 readable themes with accessible Schema-Bound Read-Only Form Controllers, helpful empty states, and WF-11...",
       "keywords": [
         "quiet-ui-skills",
         "pillar-quiet-ui",
@@ -63,7 +63,7 @@
       "pillar": "projects",
       "title": "Calibrated Charts & System Diagrams",
       "category": "Highlight",
-      "summary": "Compile clean 1-2-5 scaled plots, waveforms, bitfields, and system diagrams from structured JSON with zero runtime dependencies and visible gaps when readings are missing.",
+      "summary": "Compile clean 1-2-5 scaled plots, waveforms, bitfields, and system diagrams from structured JSON with 3-stop Plot | Table | JSON switching, Connection Receipts, zero runtime...",
       "keywords": [
         "quiet-ui-skills",
         "pillar-quiet-evidence",
@@ -453,7 +453,7 @@
       "pillar": "projects",
       "title": "Workflows & Reusable Project-Site Shell",
       "category": "Workflows & Shell",
-      "summary": "Quiet UI turns common interface, reporting, and documentation tasks into ten repeatable workflows (WF-01 through WF-10). Each workflow pairs plain-language goals with built-in...",
+      "summary": "Quiet UI turns common interface, reporting, and documentation tasks into eleven repeatable workflows (WF-01 through WF-11). Each workflow pairs plain-language goals with...",
       "keywords": [
         "workflows-and-project-site",
         "workflows & shell",
@@ -462,7 +462,7 @@
         "reusable",
         "project-site",
         "shell",
-        "10",
+        "11",
         "quiet",
         "ui",
         "plain",
@@ -1099,9 +1099,9 @@
       "url": "https://projects.oaworkbench.org/quiet-ui-skills/docs/#evidence-and-auditor-common-auditor-findings-reference"
     },
     {
-      "id": "quiet-ui-skills-doc-workflows-and-project-site-the-10-quiet-ui-workflows-in-plain-english",
+      "id": "quiet-ui-skills-doc-workflows-and-project-site-the-11-quiet-ui-workflows-in-plain-english",
       "pillar": "projects",
-      "title": "Workflows & Reusable Project-Site Shell — The 10 Quiet UI Workflows in Plain English",
+      "title": "Workflows & Reusable Project-Site Shell — The 11 Quiet UI Workflows in Plain English",
       "category": "Workflows & Shell",
       "summary": "Whether you are building a brand-new dashboard, cleaning up a legacy console, or publishing documentation for an open-source tool, start by matching your task to one of these...",
       "keywords": [
@@ -1112,7 +1112,7 @@
         "reusable",
         "project-site",
         "shell",
-        "10",
+        "11",
         "quiet",
         "ui",
         "plain",
@@ -1122,7 +1122,7 @@
         "building",
         "brand-new"
       ],
-      "url": "https://projects.oaworkbench.org/quiet-ui-skills/docs/#workflows-and-project-site-the-10-quiet-ui-workflows-in-plain-english"
+      "url": "https://projects.oaworkbench.org/quiet-ui-skills/docs/#workflows-and-project-site-the-11-quiet-ui-workflows-in-plain-english"
     },
     {
       "id": "quiet-ui-skills-doc-workflows-and-project-site-reusable-oaw-project-site-shell-wf-10",

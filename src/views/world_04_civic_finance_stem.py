@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import Any
 
@@ -111,7 +112,14 @@ def _build_v11_html(corpus: dict[str, Any], specs: dict[str, dict[str, Any]]) ->
     floor_pct = float(cm_val(cm, "liquidity_floor_pct"))
     q1_pct = float(cm_val(cm, "q1_mc_median_liquidity_pct"))
     q8_pct = float(cm_val(cm, "q8_mc_median_liquidity_pct"))
-    plot_html = embed_compile(specs["drawdown"], "L3", "m3")
+    drawdown_spec = copy.deepcopy(specs["drawdown"])
+    drawdown_spec["provenance"] = {
+        "producer": "/api/v9/treasury/drawdown-stress",
+        "wired_inputs": ["shock=+250 bps", "horizon=Q1-Q8 (N=8)"],
+        "freshness": "Q4 snapshot · live",
+        "sample_count": 8,
+    }
+    plot_html = embed_compile(drawdown_spec, "L3", "m3")
 
     return f"""<div class="v9-stage-inner v9-view-v11">
   <header class="v9-masthead">
@@ -127,35 +135,47 @@ def _build_v11_html(corpus: dict[str, Any], specs: dict[str, dict[str, Any]]) ->
   </header>
 
   <section id="v11-solver" class="v9-gate-band" aria-label="Rate-Shock Solver Summary">
-    <div id="v11-shock-chips" class="v9-filter-bar va-sheet-hide" role="group" aria-label="Select Parallel Rate Shock">
-      <button type="button" class="va-pill v9-chip" data-variant="chip" data-q1="36.4%" data-q8="33.8%" data-headroom="+13.8%" data-state="nominal" data-pill="HEADROOM +13.8%" data-summary="0 bps Baseline: Q8 median liquidity 33.8% (+13.8% above 20.0% regulatory floor)." aria-pressed="false">0 bps Baseline</button>
-      <button type="button" class="va-pill v9-chip" data-variant="chip" data-q1="36.4%" data-q8="29.4%" data-headroom="+9.4%" data-state="nominal" data-pill="HEADROOM +9.4%" data-summary="+150 bps Moderate Shock: Q8 median liquidity 29.4% (+9.4% above 20.0% floor)." aria-pressed="false">+150 bps Shock</button>
-      <button type="button" class="va-pill v9-chip is-active" data-variant="chip" data-q1="{q1_pct:.1f}%" data-q8="{q8_pct:.1f}%" data-headroom="+{q8_pct - floor_pct:.1f}%" data-state="nominal" data-pill="HEADROOM +{q8_pct - floor_pct:.1f}%" data-summary="+{shock} bps Canonical Stress: Q1 {q1_pct:.1f}% -> Q8 {q8_pct:.1f}% ± 1.8% (+{q8_pct - floor_pct:.1f}% headroom above 20.0% floor)." aria-pressed="true">+{shock} bps Canonical</button>
-      <button type="button" class="va-pill v9-chip" data-variant="chip" data-q1="36.4%" data-q8="21.4%" data-headroom="+1.4%" data-state="warn" data-pill="TIGHT +1.4%" data-summary="+350 bps Severe Tail Shock: Q8 median liquidity narrows to 21.4% (+1.4% margin above 20.0% floor; pause long-bond roll)." aria-pressed="false">+350 bps Severe</button>
+    <div class="v11-toolbar-row va-sheet-hide">
+      <div id="v11-shock-chips" class="v9-filter-bar" role="group" aria-label="Select Parallel Rate Shock">
+        <button type="button" class="va-pill v9-chip" data-variant="chip" data-q1="36.4%" data-q8="33.8%" data-headroom="+13.8%" data-state="nominal" data-pill="HEADROOM +13.8%" data-summary="0 bps Baseline: Q8 median liquidity 33.8% (+13.8% above 20.0% regulatory floor)." aria-pressed="false">0 bps Baseline</button>
+        <button type="button" class="va-pill v9-chip" data-variant="chip" data-q1="36.4%" data-q8="29.4%" data-headroom="+9.4%" data-state="nominal" data-pill="HEADROOM +9.4%" data-summary="+150 bps Moderate Shock: Q8 median liquidity 29.4% (+9.4% above 20.0% floor)." aria-pressed="false">+150 bps Shock</button>
+        <button type="button" class="va-pill v9-chip is-active" data-variant="chip" data-q1="{q1_pct:.1f}%" data-q8="{q8_pct:.1f}%" data-headroom="+{q8_pct - floor_pct:.1f}%" data-state="nominal" data-pill="HEADROOM +{q8_pct - floor_pct:.1f}%" data-summary="+{shock} bps Canonical Stress: Q1 {q1_pct:.1f}% -> Q8 {q8_pct:.1f}% ± 1.8% (+{q8_pct - floor_pct:.1f}% headroom above 20.0% floor)." aria-pressed="true">+{shock} bps Canonical</button>
+        <button type="button" class="va-pill v9-chip" data-variant="chip" data-q1="36.4%" data-q8="21.4%" data-headroom="+1.4%" data-state="warn" data-pill="TIGHT +1.4%" data-summary="+350 bps Severe Tail Shock: Q8 median liquidity narrows to 21.4% (+1.4% margin above 20.0% floor; pause long-bond roll)." aria-pressed="false">+350 bps Severe</button>
+      </div>
+      <div class="v11-horizon-ctrl">
+        <label for="v11-window-select" class="va-kicker">HORIZON</label>
+        <select id="v11-window-select" class="va-filter-select" aria-label="Sample Horizon Filter">
+          <option value="all" selected>All Q1–Q8 (8)</option>
+          <option value="early">Warmup Q1–Q4</option>
+          <option value="zero">Zero Match (0)</option>
+        </select>
+      </div>
     </div>
     <div id="v11-shock-readout" class="v9-filter-readout va-sheet-hide" aria-live="polite">+{shock} bps Canonical Stress: Q1 {q1_pct:.1f}% -&gt; Q8 {q8_pct:.1f}% ± 1.8% (+{q8_pct - floor_pct:.1f}% headroom above 20.0% floor).</div>
-    <div class="v9-kpi-strip">
-      <div class="v9-kpi-tile">
-        <span class="va-kicker">Q1 OPENING LIQUIDITY</span>
-        <span id="v11-q1-val" class="v9-kpi-val va-nums">{q1_pct:.1f}%</span>
-        <span class="v9-kpi-sub">IQR Uncertainty ±1.1%</span>
+    <form id="v11-solver-form" class="va-schema-form" data-schema="urn:quiet-ui:schema:v9:treasury-stress" data-producer="/api/v9/treasury/drawdown-stress">
+      <div class="v9-kpi-strip">
+        <div class="v9-kpi-tile">
+          <label for="v11-q1-val" class="va-kicker">Q1 OPENING LIQUIDITY</label>
+          <output id="v11-q1-val" name="q1_drawdown_bps" data-field-path="summary.q1_drawdown_bps" class="v9-kpi-val va-nums">{q1_pct:.1f}%</output>
+          <span class="v9-kpi-sub">IQR Uncertainty ±1.1%</span>
+        </div>
+        <div class="v9-kpi-tile">
+          <label for="v11-q8-val" class="va-kicker">Q8 HORIZON MEDIAN</label>
+          <output id="v11-q8-val" name="q8_drawdown_pct" data-field-path="summary.q8_drawdown_pct" class="v9-kpi-val va-nums">{q8_pct:.1f}%</output>
+          <span class="v9-kpi-sub">IQR Uncertainty ±1.8%</span>
+        </div>
+        <div class="v9-kpi-tile">
+          <label for="v11-headroom-val" class="va-kicker">FLOOR HEADROOM (Q8)</label>
+          <output id="v11-headroom-val" name="headroom_m" data-field-path="summary.headroom_m" class="v9-kpi-val va-nums" data-tone="ok">+{q8_pct - floor_pct:.1f}%</output>
+          <span class="v9-kpi-sub">Regulatory Floor: {floor_pct:.1f}%</span>
+        </div>
+        <div class="v9-kpi-tile">
+          <span class="va-kicker">COMMITTEE ACTION</span>
+          <span class="v9-kpi-val va-nums">HOLD LADDER</span>
+          <span class="v9-kpi-sub">Zero forced liquidation</span>
+        </div>
       </div>
-      <div class="v9-kpi-tile">
-        <span class="va-kicker">Q8 HORIZON MEDIAN</span>
-        <span id="v11-q8-val" class="v9-kpi-val va-nums">{q8_pct:.1f}%</span>
-        <span class="v9-kpi-sub">IQR Uncertainty ±1.8%</span>
-      </div>
-      <div class="v9-kpi-tile">
-        <span class="va-kicker">FLOOR HEADROOM (Q8)</span>
-        <span id="v11-headroom-val" class="v9-kpi-val va-nums" data-tone="ok">+{q8_pct - floor_pct:.1f}%</span>
-        <span class="v9-kpi-sub">Regulatory Floor: {floor_pct:.1f}%</span>
-      </div>
-      <div class="v9-kpi-tile">
-        <span class="va-kicker">COMMITTEE ACTION</span>
-        <span class="v9-kpi-val va-nums">HOLD LADDER</span>
-        <span class="v9-kpi-sub">Zero forced liquidation</span>
-      </div>
-    </div>
+    </form>
   </section>
 
   <section id="v11-plot" aria-label="Treasury Drawdown Plot">{plot_html}</section>

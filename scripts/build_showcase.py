@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Quiet UI v9.8 — Modular Multi-Domain Showcase Compiler."""
+"""Quiet UI v9.9 — Modular Multi-Domain Showcase Compiler."""
 
 from __future__ import annotations
 
@@ -61,6 +61,7 @@ def bundle_stage_css(repo_root: Path) -> str:
         "src/css/18-editorial-print-rules.css",
         "src/css/19-alarm-lifecycle.css",
         "src/css/20-wave2-archetypes.css",
+        "src/css/21-workbench-craft.css",
     ):
         fpath = repo_root / rel
         if fpath.exists():
@@ -87,6 +88,7 @@ def bundle_stage_js(repo_root: Path) -> str:
             "src/js/quiet-period-stepper.js",
             "src/js/quiet-sankey-layout.js",
             "src/js/quiet-card-export.js",
+            "src/js/quiet-v11-solver.js",
             "src/js/echarts-quiet-adapter.js",
             "src/js/world-01-interactions.js",
             "src/js/world-02-05-interactions.js",
@@ -95,6 +97,7 @@ def bundle_stage_js(repo_root: Path) -> str:
             "src/js/quiet-alarm-trace.js",
             "src/js/quiet-alarm-lifecycle.js",
             "src/js/quiet-wave2-svg.js",
+            "src/js/quiet-wave2-backing.js",
             "src/js/quiet-wave2-interactions.js",
         )
         if (repo_root / rel).exists()
@@ -181,7 +184,7 @@ def build_showcase(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build Quiet UI v9.8 Multi-Domain Showcase")
+    parser = argparse.ArgumentParser(description="Build Quiet UI v9.9 Multi-Domain Showcase")
     parser.add_argument("--worlds", default="all", help="Comma-separated domain IDs or 'all' (default: all)")
     parser.add_argument("--output", default="quiet-ui-showcase.html", help="Output HTML file path")
     args = parser.parse_args()
@@ -193,7 +196,7 @@ def main() -> int:
         out_path = REPO_ROOT / out_path
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html_out, encoding="utf-8")
-    print(f"[OK] Built Quiet UI v9.8 showcase ({len(selected)} domain(s)) -> {out_path}")
+    print(f"[OK] Built Quiet UI v9.9 showcase ({len(selected)} domain(s)) -> {out_path}")
     return 0
 
 

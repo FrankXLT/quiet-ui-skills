@@ -103,7 +103,7 @@ The pipeline diagram below is compiled directly from an inline `urn:quiet-ui:sch
     {
       "id": "demo",
       "label": "Interactive Demo",
-      "metric": "Chart | Table · Copy",
+      "metric": "Plot | Table | JSON",
       "stage": 2,
       "stroke": "var(--status-ok)"
     },
@@ -137,3 +137,4 @@ The pipeline diagram below is compiled directly from an inline `urn:quiet-ui:sch
 1. **Token Layering**: Customizations live in `customizations/<brand>/styles/overrides.css` rather than mutating core files in `tokens/`, `src/css/`, or `src/chrome/` during feature work.
 2. **Pre-Edit Grounding**: Every interface declares its target medium (`M1`–`M7`), shell (`N0`–`N4`), chromatic budget, and **Data-to-Widget Binding Map** before writing HTML or CSS.
 3. **Zero-State & Reversibility Contracts**: Empty views distinguish first-run, filtered (`Clear filters` action), warmup (`Warming up — N samples collected` when `N < 10`), and stale retained feeds, while destructive actions follow tiered confirmation (`>= 7s` Undo Toast, `ARM -> EXECUTE`, or `<dialog closedby="any">`).
+4. **No-Facade Wiring & Inspection**: `.va-schema-form` schema-bound read-only form controllers, 3-stop `Plot | Table | JSON` chart switching paired with 4-fact Connection Receipts (Backend Producer, Schema, Wired Inputs, Freshness & Sample Count), and **WF-11** 3-pass wiring verification replace decorative placeholders with live, inspectable data paths so AI UI facades cannot ship.

@@ -1,4 +1,4 @@
-# Quiet User Interface Skills (v9.8.0)
+# Quiet User Interface Skills (v9.9.0)
 
 [![Quiet UI CI](https://github.com/FrankXLT/quiet-ui-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/FrankXLT/quiet-ui-skills/actions/workflows/ci.yml)
 [![Core Engine: Apache 2.0](https://img.shields.io/badge/Core%20Engine-Apache%202.0-blue.svg)](LICENSE)
@@ -7,7 +7,7 @@
 
 **Quiet User Interface Skills** is a zero-dependency design system, deterministic chart and schematic compiler, plain-language communication framework, and reusable three-route project-site shell for developers and AI coding agents.
 
-![Quiet User Interface Skills v9.8 — Calm Interfaces, Exact Charts & Plain-Language Docs](docs/assets/quiet-ui-social.png)
+![Quiet User Interface Skills v9.9 — Calm Interfaces, Exact Charts & Plain-Language Docs](docs/assets/quiet-ui-social.png)
 
 ---
 
@@ -29,10 +29,10 @@ Explore Quiet User Interface Skills online at [**https://FrankXLT.github.io/quie
 
 ## What Quiet User Interface Skills Solves
 
-- **Calm, zero-clutter screens across 4 themes ([`quiet-ui`](skills/quiet-ui/SKILL.md)):** Replaces ad-hoc styling with clear reading widths, accessible form validation, resilient empty states, an `11px` legibility floor, and one shared token stylesheet ([`tokens/quiet-ui-tokens.css`](tokens/quiet-ui-tokens.css)) that switches smoothly across **Pure White** (`white`), **Warm Paper** (`paper`), **Dark Paper** (`dark-paper`), and **Dark** (`dark`).
-- **Exact, calibrated SVG & ECharts visuals ([`quiet-evidence`](skills/quiet-evidence/SKILL.md)):** Stops AI agents from guessing SVG coordinates freehand. Structured JSON compiles deterministically into `1–2–5` scaled charts, waveforms, hardware bitfields, US hex maps, slopegraphs, and clean-room systems diagrams—with explicit units, visible missing-data gaps, `Chart | Table` toggles, and `Copy for AI`.
+- **Calm, zero-clutter screens across 4 themes ([`quiet-ui`](skills/quiet-ui/SKILL.md)):** Replaces ad-hoc styling with clear reading widths, **Schema-Bound Form Binding** (`.va-schema-form` + `<output>`), physical control scoping, resilient empty states, an `11px` legibility floor, and one shared token stylesheet ([`tokens/quiet-ui-tokens.css`](tokens/quiet-ui-tokens.css)) that switches smoothly across **Pure White** (`white`), **Warm Paper** (`paper`), **Dark Paper** (`dark-paper`), and **Dark** (`dark`).
+- **Exact, calibrated SVG & ECharts visuals ([`quiet-evidence`](skills/quiet-evidence/SKILL.md)):** Stops AI agents from guessing SVG coordinates freehand. Structured JSON compiles deterministically into `1–2–5` scaled charts, waveforms, hardware bitfields, US hex maps, slopegraphs, and clean-room systems diagrams—with explicit units, visible missing-data gaps, **3-stop `Plot | Table | JSON`** switchers with **4-fact Connection Receipts**, and `Copy for AI`.
 - **Plain-language framing with conserved numbers ([`quiet-bridge`](skills/quiet-bridge/SKILL.md)):** Explains the same verified facts clearly for executive summaries, engineering deep-dives, and hands-on operator guides so sample counts, units, limits, and timestamps stay identical across every screen and printout.
-- **Automated layout, contrast & drift checking (`audit_quiet_html.py`):** Scans HTML, CSS, and JS offline—plus optional live Headless Chrome sweeps across `390px`, `820px`, and `1440px`—to catch `!important` overrides, sub-`11px` text, clipped SVG labels, unlabeled controls, dead-end zero states, and raw color drift (`--strict-drift`, persisted in `.quiet-ui.md`).
+- **Automated layout, contrast, drift & WF-11 wiring gates (`audit_quiet_html.py` / `audit_wiring_contract.py`):** Scans HTML, CSS, and JS offline—plus optional live Headless Chrome sweeps across `390px`, `820px`, and `1440px`—to catch `!important` overrides, sub-`11px` text, clipped SVG labels, unlabeled controls, dead-end zero states, raw color drift (`--strict-drift`, persisted in `.quiet-ui.md`), incomplete Connection Receipts, `Plot | Table | JSON` mismatches, `hidden="until-found"` border leaks, and noop controls (`--wiring`).
 
 ---
 
@@ -87,8 +87,9 @@ python3 -B scripts/build_all.py
 # 2. Run zero-dependency tests (set QUIET_REQUIRE_CDP=1 for full Chrome CDP visual gates)
 python3 -B -m unittest discover -s tests -v
 
-# 3. Audit generated pages or your own app against token drift and layout rules
-python3 -B skills/quiet-ui/scripts/audit_quiet_html.py path/to/web --strict-drift
+# 3. Audit generated pages or run the WF-11 standalone 3-pass wiring gate
+python3 -B skills/quiet-ui/scripts/audit_quiet_html.py path/to/web --strict-drift --wiring
+python3 -B skills/quiet-ui/scripts/audit_wiring_contract.py path/to/web
 
 # 4. Preview the local 3-route hub (Overview, /demo/, /docs/, /bench/) on port 8788
 python3 -B scripts/serve_showcase.py --port 8788
@@ -100,19 +101,19 @@ python3 -B scripts/serve_showcase.py --port 8788
 
 | What You Need | Pillar | Deterministic Output |
 | :--- | :---: | :--- |
-| **Pages, dashboards, print briefs, wall kiosks, or HUDs** | [`quiet-ui`](skills/quiet-ui/SKILL.md) | 7 mediums (`M1–M7`), `N0–N4` shells, 4-theme tokens, accessible forms, 4-way empty states, and `audit_quiet_html.py`. |
-| **Plots, waveforms, bitfields, maps, or schematics** | [`quiet-evidence`](skills/quiet-evidence/SKILL.md) | Pure-Python/JS compilers (`1–2–5` ticks, `QuietSvgLayout`, `QuietEChartsDefaults`, `sequence`, `n2_matrix`, `fault_tree`, `pid`, `er_lineage`). |
+| **Pages, dashboards, print briefs, wall kiosks, or HUDs** | [`quiet-ui`](skills/quiet-ui/SKILL.md) | 7 mediums (`M1–M7`), `N0–N4` shells, 4-theme tokens, schema-bound forms (`.va-schema-form`), physical control scoping, 4-way empty states, and `audit_quiet_html.py` / `audit_wiring_contract.py`. |
+| **Plots, waveforms, bitfields, maps, or schematics** | [`quiet-evidence`](skills/quiet-evidence/SKILL.md) | Pure-Python/JS compilers (`1–2–5` ticks, `QuietSvgLayout`, `QuietEChartsDefaults`, 3-stop `Plot \| Table \| JSON` + 4-fact Connection Receipt, `sequence`, `n2_matrix`, `fault_tree`, `pid`, `er_lineage`). |
 | **Executive memos, lab reports, or operator guides** | [`quiet-bridge`](skills/quiet-bridge/SKILL.md) | 7 audience lenses, 3 decision tempos, `L1–L3` rigor, `.quiet-ui.md` intake memory, and cross-artifact numerical conservation. |
 
 ```text
 quiet-ui-skills/
-├── AGENTS.md / docs/WORKFLOWS.md      # Agent build contracts & WF-01..WF-10 workflows
-├── plugin.json / install.sh           # Native Antigravity plugin (v9.8.0) & cross-agent installer
+├── AGENTS.md / docs/WORKFLOWS.md      # Agent build contracts & WF-01..WF-11 workflows
+├── plugin.json / install.sh           # Native Antigravity plugin (v9.9.0) & cross-agent installer
 ├── quiet-ui-showcase.html             # Standalone 26-view interactive studio
 ├── tokens/quiet-ui-tokens.css         # Canonical 4-theme CSS design tokens (MIT)
 ├── skills/
-│   ├── quiet-ui/                      # Pillar 1: 7 mediums, foundation guides & audit_quiet_html.py
-│   ├── quiet-evidence/                # Pillar 2: Calibrated compilers, CJK-safe QuietSvgLayout & bundle
+│   ├── quiet-ui/                      # Pillar 1: 7 mediums, foundation guides, audit_quiet_html.py & WF-11 wiring gates
+│   ├── quiet-evidence/                # Pillar 2: Calibrated compilers, CJK-safe QuietSvgLayout & 3-stop Plot|Table|JSON
 │   └── quiet-bridge/                  # Pillar 3: Audience lenses, tempos & review protocols
 ├── customizations/                    # MIT brand-starter, personal-starter & project-site-starter
 ├── src/                               # CSS layers, JS runtime, 26-view generators & OAW site_shell

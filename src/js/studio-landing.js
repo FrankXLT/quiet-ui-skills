@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * Quiet UI v9.8 — Everyday Plain-Language Overview Landing Page & Live Layout Preview
+ * Quiet UI v9.9 — Everyday Plain-Language Overview Landing Page & Live Layout Preview
  */
 (function (window, document) {
   'use strict';
@@ -152,9 +152,9 @@
 
   function buildLandingHtml(worlds, totalViews, domainCardsHtml, installCmd) {
     return '<div class="va-landing-wrap"><section class="va-landing-hero" aria-label="Quiet UI Introduction">' +
-      '<span class="va-landing-kicker">QUIET UI v9.8 · CLEAN INTERFACES &amp; HONEST CHARTS FOR AI CODING TOOLS</span>' +
+      '<span class="va-landing-kicker">QUIET UI v9.9 · CLEAN INTERFACES &amp; HONEST CHARTS FOR AI CODING TOOLS</span>' +
       '<h1 class="va-landing-h1">Screens &amp; Reports Built to Be Read, Not Decorated</h1>' +
-      '<p class="va-landing-sub">Most AI tools default to cluttered, neon dashboards that tire your eyes. Quiet UI v9.8 gives AI coding agents calm layouts, honest charts, plain-language docs, a reusable project-site starter, and automatic quality checks for desktop screens, printed pages, and phones.</p>' +
+      '<p class="va-landing-sub">Most AI tools default to cluttered, neon dashboards that tire your eyes. Quiet UI v9.9 gives AI coding agents calm layouts, verifiable interactive plots, plain-language docs, a reusable project-site starter, and 3-pass wiring &amp; layout audits for desktop screens, printed pages, and phones.</p>' +
       '<div class="va-landing-chips">' +
       '<button type="button" class="va-landing-chip" data-scroll-target="va-landing-morph-card"><span class="va-chip-prompt">&gt;</span><span>how_it_works_</span></button>' +
       '<button type="button" class="va-landing-chip" data-scroll-target="va-landing-standards"><span class="va-chip-prompt">&gt;</span><span>real_world_rules_</span></button>' +
@@ -165,7 +165,7 @@
       '</div></section>' +
       '<section id="va-landing-morph-card" class="va-morph-card" aria-label="How the Showcase Works and Live Preview"><div class="va-morph-steps">' +
       '<div class="va-morph-step"><span class="va-step-icon-tile">' + svgTileIcon('step') + '</span><div><h2>1. Flip Through Real Screens</h2><p>Use &lt; and &gt; in the top bar to step through ' + totalViews + ' examples across desktop monitors, printable pages, phones, and dark mode.</p></div></div>' +
-      '<div class="va-morph-step"><span class="va-step-icon-tile">' + svgTileIcon('proof') + '</span><div><h2>2. See Why Every Choice Matters</h2><p>Labels never collide with chart lines, numbers match from summary to detail, and clicking <strong>Why?</strong> explains each layout in plain language.</p></div></div>' +
+      '<div class="va-morph-step"><span class="va-step-icon-tile">' + svgTileIcon('proof') + '</span><div><h2>2. See Why Every Choice Matters</h2><p>Labels stay clear of chart lines, plots include <strong>Plot | Table | JSON</strong> backing data and Connection Receipts, and <strong>Why?</strong> explains each choice.</p></div></div>' +
       '<div class="va-morph-step"><span class="va-step-icon-tile">' + svgTileIcon('rail') + '</span><div><h2>3. Try the Live Controls</h2><p>Open or close the sidebar, jump along live signal graphs, click table rows to inspect details, or drag the window edges to resize.</p></div></div>' +
       '</div><div class="va-morph-stage-wrap"><div class="va-morph-stage-hdr">' +
       '<div class="va-morph-stage-title"><span>LIVE LAYOUT PREVIEW</span><span>·</span><span id="va-morph-mode-label">Desktop (1080p) · 1920×1080</span></div>' +
@@ -190,13 +190,13 @@
       '<article class="va-standard-card"><h3>1. Numbers &amp; Charts That Never Mislead</h3><p>Chart axes count by clean 1, 2, or 5 steps instead of awkward decimals, every number shows its unit clearly, and missing sensor data leaves an honest gap instead of faking a smooth line.</p><div class="va-std-tags"><span class="va-std-tag">NIST SP 811</span><span class="va-std-tag">ISO 80000</span><span class="va-std-tag">Quality Charts</span></div></article>' +
       '<article class="va-standard-card"><h3>2. Calm Screens So Real Warnings Stand Out</h3><p>Borrowed from power-plant control rooms: normal readings stay quiet gray and blue instead of rainbow widgets—saving bright amber and red strictly for problems that need action.</p><div class="va-std-tags"><span class="va-std-tag">ISA-101</span><span class="va-std-tag">NRC NUREG-0700</span><span class="va-std-tag">Safety Trees</span></div></article>' +
       '<article class="va-standard-card"><h3>3. Readable Text &amp; Mistake-Proof Buttons</h3><p>Borrowed from hospital monitors and flight decks: text never shrinks below 11px, phone buttons fit real thumbs (44px), and critical switches take two steps (Arm, then Run) to prevent slips.</p><div class="va-std-tags"><span class="va-std-tag">FDA IEC 62366</span><span class="va-std-tag">NASA-STD-3001</span><span class="va-std-tag">Optical HUDs</span></div></article>' +
-      '<article class="va-standard-card"><h3>4. Clear Forms, Diagrams &amp; Honest AI</h3><p>Forms explain how to fix an input instead of locking buttons silently, empty searches always offer a one-click reset, and summary numbers trace straight back to real source data.</p><div class="va-std-tags"><span class="va-std-tag">NIST AI RMF</span><span class="va-std-tag">SAE J1939</span><span class="va-std-tag">US Web Design</span></div></article></div></section>' +
+      '<article class="va-standard-card"><h3>4. Clear Forms, Diagrams &amp; Honest AI</h3><p>Forms explain how to fix inputs instead of locking silently, empty searches offer a one-click reset, and interactive plots trace to source via Plot | Table | JSON data and Connection Receipts.</p><div class="va-std-tags"><span class="va-std-tag">NIST AI RMF</span><span class="va-std-tag">SAE J1939</span><span class="va-std-tag">US Web Design</span></div></article></div></section>' +
       '<section id="va-landing-domains" aria-label="Explore Domains and Live Examples"><div class="va-landing-sec-hdr"><h2>Explore ' + worlds.length + ' Real-World Domains &amp; ' + totalViews + ' Live Examples</h2>' +
       '<span>Click any example below to open it in a desktop window, printable page, or phone frame.</span></div><div class="va-domain-grid">' + domainCardsHtml + '</div></section>' +
       '<section id="va-landing-pillars" class="va-pillars-card" aria-label="Three Focused Skills and One-Minute Install">' +
       '<div class="va-landing-sec-hdr"><h2>Three Focused Skills &amp; One-Minute Install</h2><span>Works locally with Antigravity, Claude Code, Cursor, Codex, and Windsurf — zero extra packages required.</span></div>' +
-      '<div class="va-pillars-grid"><div class="va-pillar-col"><h3>quiet-ui (Clean Layouts &amp; Site Starter)</h3><p>Chooses sensible spacing, fonts, and menus for desktop apps, printed reports, wall boards, phones, and a reusable project-site starter — plus <code>audit_quiet_html.py</code> to catch layout bugs automatically.</p></div>' +
-      '<div class="va-pillar-col"><h3>quiet-evidence (Honest Charts)</h3><p>Builds 53 ready-to-use charts, timelines, tables, signal traces, and diagrams where labels stay readable across light and dark themes.</p></div>' +
+      '<div class="va-pillars-grid"><div class="va-pillar-col"><h3>quiet-ui (Clean Layouts &amp; Site Starter)</h3><p>Chooses sensible spacing, fonts, and menus for desktop apps, printed reports, wall boards, phones, and a reusable project-site starter — plus 3-pass wiring and layout audits via <code>audit_quiet_html.py</code>.</p></div>' +
+      '<div class="va-pillar-col"><h3>quiet-evidence (Honest Charts)</h3><p>Builds 53 ready-to-use interactive charts, timelines, tables, signal traces, and diagrams with Plot | Table | JSON backing data, Connection Receipts, and readable labels across themes.</p></div>' +
       '<div class="va-pillar-col"><h3>quiet-bridge (Plain-Language Docs)</h3><p>Tailors complex data and plain-language docs for executives, engineers, operators, or students in clear everyday language without altering a single number.</p></div></div>' +
       '<div class="va-install-bar"><div class="va-install-code-row"><code>' + esc(installCmd) + '</code><button type="button" id="va-landing-copy-install" class="va-studio-btn">Copy</button>' +
       '<span id="va-landing-copy-status" class="va-copy-status" role="status"></span></div><button type="button" id="va-landing-open-components" class="va-landing-cta">Browse All 53 Building Blocks &rarr;</button></div></section></div>';

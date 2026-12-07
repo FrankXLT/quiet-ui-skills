@@ -11,103 +11,43 @@
 Quiet UI v9.8 abandons rigid monolithic page templates and artificial walls between "diagrams" and "dashboards." Instead, any user-facing interface, monograph, console, or report—across **Clinical Care & Life Sciences, Cloud/Cyber/AI Ops, Industrial Grid & Manufacturing, Automotive & Embedded Hardware, Civic Finance & Public Data, and Earth Science & STEM Education**—is decomposed into three strictly orthogonal concerns:
 
 ```
-                                      QUIET UI v9.8
-                                            │
-        ┌───────────────────────────────────┼───────────────────────────────────┐
-        ▼                                   ▼                                   ▼
-  Pillar 1: quiet-ui              Pillar 2: quiet-evidence            Pillar 3: quiet-bridge
-(Qualitative Delivery Mediums)     (Quantitative Metrology & Data)    (Presenter -> Audience Vector)
+QUIET UI v9.8 ──► Pillar 1: quiet-ui (Delivery Mediums) + Pillar 2: quiet-evidence (Metrology & Data) + Pillar 3: quiet-bridge (Presenter -> Audience Vector)
 ```
 
-1. **Pillar 1 — Qualitative Delivery Medium Physics & Shells (`skills/quiet-ui/`)**:
-   - Manages physical optical constraints, viewing distance, container bounds, and chromatic rations across seven operational mediums: `Paper/Print` (M1), `Editorial Web` (M2), `Stateful Web App` (M3), `Walk-Up Terminal` (M4), `Ambient Kiosk` (M5), `Collimated Optical HUD` (M6), and `Transparent Window Overlay` (M7).
-   - Rations color through four strict semantic budgets: *Archival Proof* (90% neutral ink), *Pedagogical Flow*, *Decision Contrast*, and *Quiet Cockpit* (monochrome nominal state grounded equally in `ISA-101`, `FDA IEC 62366`, and `NASA-STD-3001`; amber/crimson reserved exclusively for active off-nominal excursions).
-   - Provides pre-built zero-`!important` `@layer` CSS and canonical HTML shells (`N0` to `N4`).
-
-2. **Pillar 2 — Unified Quantitative Evidence & Metrology (`skills/quiet-evidence/`)**:
-   - Manages data fidelity, unit calculus, scale intervals, and physical topology from raw truth outward across six modalities: (1) *Scalars & Gauges*, (2) *Tables & Matrices*, (3) *Bitfields & Registers*, (4) *Analytical & Spectral Plots*, (5) *Waveforms & Timing*, and (6) *Schematics & Topologies*.
-   - Scales each modality across a three-level rigor continuum: `L1 · Orientation` (Mermaid grade, rapid mental models), `L2 · Governance & Architecture` (SysML/ATO/CONSORT grade, trust boundaries, PPSM matrices), and `L3 · Physical, Clinical & Metrological` (clinical, industrial & laboratory metrology grade: NIST $1\text{--}2\text{--}5$ intervals, log-decade ticks, Shewhart SPC `UCL/CL/LCL`, $\pm 1\sigma$/95% CI bands, discrete measured markers vs. continuous analytical models).
-   - Enforces deterministic compilation via zero-dependency Python/JS builders consuming structured JSON specs (`urn:quiet-ui:schema:v9:*`), completely terminating freehand SVG coordinate guessing.
-
-3. **Pillar 3 — Directional Presenter-to-Audience Bridge & Murder Board (`skills/quiet-bridge/`)**:
-   - Formulates communication as an asymmetric vector across **6 Universal Domain Clusters (26 presenter-to-audience views)**: `Presenter Source` &rarr; `Audience Lens` $\times$ `Decision Tempo`.
-   - Projects across seven foundational audience lenses: *Technician/Operator*, *Discipline Engineer*, *Project/Systems Engineer*, *Program Manager*, *Consumer/Common Reader*, *Educator/Mentor*, and *Student/Learner*.
-   - Operates across three decision tempos: *Tactical* (5–15s anomaly intervention), *Executive* (1–3m gate compression *within that leader's discipline*), and *Analytical* (10–45m full evidentiary proof).
-   - Enforces the **4 Universal Audience Evaluation Invariants** across every domain view:
-     1. **Baseline & Corridor**: Every live reading sits inside a calibrated reference band, healthy clinical/operating range, or `UCL/LCL` corridor.
-     2. **Epistemic Provenance**: Discrete empirical observations (`±1σ` / `95% CI`), continuous theoretical/analytical fits, and stale/faulty channels are optically distinct.
-     3. **Margin & Consequence**: Threshold distance and directional hazard (`CMD vs ACT`, titration headroom, `C_pk`, error-budget burn) remain legible without mental arithmetic.
-     4. **Actionable Disposition**: Each screen pairs evaluation truth with the single clear next decision, protocol escalation, or guarded `ARM -> EXECUTE` step.
-   - Enforces active protocols: *"Grill Me" Audience Intake*, *Adversarial Murder Board*, and the *Review-Room Dual-Layer Pattern*.
-
----
+1. **Pillar 1 — Qualitative Delivery Medium Physics & Shells (`skills/quiet-ui/`)**: Manages optical constraints, viewing distance, and chromatic rations across seven mediums (`Paper/Print` M1, `Editorial Web` M2, `Stateful Web App` M3, `Walk-Up Terminal` M4, `Ambient Kiosk` M5, `Collimated Optical HUD` M6, `Transparent Window Overlay` M7) via four semantic budgets (*Archival Proof* 90% neutral ink, *Pedagogical Flow*, *Decision Contrast*, *Quiet Cockpit* monochrome nominal state grounded in `ISA-101`, `FDA IEC 62366`, and `NASA-STD-3001`), plus zero-`!important` `@layer` CSS and shells (`N0`–`N4`).
+2. **Pillar 2 — Unified Quantitative Evidence & Metrology (`skills/quiet-evidence/`)**: Governs data fidelity and unit calculus across six modalities (*Scalars & Gauges*, *Tables & Matrices*, *Bitfields & Registers*, *Analytical & Spectral Plots*, *Waveforms & Timing*, *Schematics & Topologies*) and three rigor levels (`L1 · Orientation`, `L2 · Governance & Architecture`, `L3 · Physical, Clinical & Metrological` with NIST $1\text{--}2\text{--}5$ intervals, log-decade ticks, Shewhart SPC `UCL/CL/LCL`, $\pm 1\sigma$/95% CI bands), compiled deterministically from `urn:quiet-ui:schema:v9:*` JSON specs.
+3. **Pillar 3 — Directional Presenter-to-Audience Bridge & Murder Board (`skills/quiet-bridge/`)**: Models communication across **6 Universal Domain Clusters (26 views)** (`Presenter Source` &rarr; `Audience Lens` $\times$ `Decision Tempo`), seven audience lenses (*Technician/Operator*, *Discipline Engineer*, *Project/Systems Engineer*, *Program Manager*, *Consumer/Common Reader*, *Educator/Mentor*, *Student/Learner*), three tempos (*Tactical* 5–15s, *Executive* 1–3m, *Analytical* 10–45m), *"Grill Me" Intake*, *Adversarial Murder Board*, *Review-Room Dual-Layer Pattern*, and the **4 Universal Audience Evaluation Invariants**: (1) **Baseline & Corridor** (`UCL/LCL`), (2) **Epistemic Provenance** (measured vs. analytical fits vs. stale), (3) **Margin & Consequence** (`CMD vs ACT`, `C_pk`), (4) **Actionable Disposition** (`ARM -> EXECUTE`).
 
 ## 2. Workflow WF-01 (Workflow A) — New Interface / Document Intake
 
-When an agent or engineer receives a request to build, redesign, or audit an interface, the workflow executes through four sequential gates:
-
-```
-[User Prompt] ──► Gate 1: Bridge Intake ──► Gate 2: Medium Lock ──► Gate 3: Evidence Spec ──► Gate 4: Murder Board
-```
+`[User Prompt] ──► Gate 1: Bridge Intake ──► Gate 2: Medium Lock ──► Gate 3: Evidence Spec ──► Gate 4: Murder Board`
 
 ### Step 1. Audience Intake ("Grill Me" Protocol)
-Before touching HTML or CSS, the agent executes the 3-question intake interrogation:
-1. **Audience Lens**: Who is the final decision-maker?
-   - *Technician / Operator*: Requires physical pinouts, step-by-step interlocks, go/no-go redlines.
-   - *Discipline Engineer*: Requires first-principles physics, governing equations, residuals, and $\pm 1\sigma$ uncertainty.
-   - *Project / Systems Engineer*: Requires interface boundaries, verification matrices, and cross-subsystem margins.
-   - *Program Manager*: Requires schedule critical path, earned value, risk corridors, and cost variance.
-   - *Consumer / Common Reader*: Requires plain-language human anchors, clear summaries, and direct call-to-actions.
-   - *Educator / Mentor*: Requires concept-before-symbol pacing, prerequisite DAG anchoring, worked derivations, and interactive parameters.
-   - *Student / Learner*: Requires Cognitive Speed Limit scaffolding, structured experimental reporting, apparatus schematics, and authentic NIST units.
-2. **Decision Tempo**: Under what operational clock will this artifact be consumed?
-   - *Tactical (5–15 seconds)*: Live anomaly triage or execution checklist.
-   - *Executive (1–3 minutes)*: Gate compression in the leader's native discipline.
-   - *Analytical (10–45 minutes)*: Full peer-reviewed evidentiary proof.
-3. **Delivery Medium**: What physical surface displays the artifact?
-   - Print sheet (`M1`), desktop monitor (`M2`/`M3`), walk-up POI (`M4`), ambient wall (`M5`), or optical HUD (`M6`/`M7`).
+Before touching HTML or CSS, execute the 3-question intake interrogation:
+1. **Audience Lens**: *Technician / Operator* (pinouts, interlocks, redlines) | *Discipline Engineer* (governing equations, residuals, $\pm 1\sigma$) | *Project / Systems Engineer* (interface boundaries, verification matrices, margins) | *Program Manager* (critical path, earned value, risk corridors, cost variance) | *Consumer / Common Reader* (plain-language anchors, direct CTAs) | *Educator / Mentor* (concept-before-symbol, prerequisite DAG, worked derivations) | *Student / Learner* (Cognitive Speed Limit scaffolding, apparatus schematics, NIST units).
+2. **Decision Tempo**: *Tactical (5–15s)* anomaly triage/checklist | *Executive (1–3m)* gate compression in native discipline | *Analytical (10–45m)* full evidentiary proof.
+3. **Delivery Medium**: Print (`M1`), desktop (`M2`/`M3`), walk-up POI (`M4`), ambient wall (`M5`), or optical HUD (`M6`/`M7`).
 
 ### Step 2. Data-to-Widget Binding, Medium & Chromatic Lock
-The agent inspects real backend schemas and emits the **Pre-Edit Output Contract** (`skills/quiet-ui/foundation/data-grounding-and-widget-binding.md`):
+Inspect real backend schemas and emit the **Pre-Edit Output Contract** (`skills/quiet-ui/foundation/data-grounding-and-widget-binding.md`):
 - **Data-to-Widget Binding Map**: Exact source field, physical unit, omitted absent sub-slots (`target == null`), and `Warming up — N samples collected` fallback when `N < 10`.
-- **Medium**: Selected from `M1` through `M7`.
-- **Chromatic Purpose Budget**: Selected from:
-  - *Archival Proof*: $\ge 90\%$ neutral black/gray ink, single accent token for focal result.
-  - *Pedagogical Flow*: Consistent thematic role tints across process phases.
-  - *Decision Contrast*: Muted baseline series vs. prominent recommended branch.
-  - *Quiet Cockpit*: Completely monochrome during nominal operations; high-chroma amber/crimson reserved strictly for active excursions.
-- **Navigation Shell**: Selected from `N0` (undecorated stage), `N1` (left rail/drawer), `N2` (top bar), `N3` (composite), or `N4` (mobile bottom dock).
-- **Container Geometry**: Concentric radii math:
-  $$\text{radius}_{\text{inner}} = \max(0, \text{radius}_{\text{card}} - \text{padding})$$
+- **Medium & Shell**: `M1`–`M7`; shell `N0` (undecorated stage), `N1` (left rail/drawer), `N2` (top bar), `N3` (composite), or `N4` (mobile bottom dock).
+- **Chromatic Purpose Budget**: *Archival Proof* ($\ge 90\%$ neutral ink, single accent), *Pedagogical Flow* (thematic process tints), *Decision Contrast* (muted baseline vs. focal branch), or *Quiet Cockpit* (monochrome nominal; amber/crimson strictly for active excursions).
+- **Container Geometry**: Concentric radii $\text{radius}_{\text{inner}} = \max(0, \text{radius}_{\text{card}} - \text{padding})$.
 
 ### Step 3. Quantitative Evidence Modeling
-For every plot, table, gauge, or schematic, the agent consults `skills/quiet-evidence/`:
-- Formulates the governing equation and NIST SP 811 units.
-- Selects the target rigor level (`L1`, `L2`, or `L3`) and verifies sample size `N` and policy effective dates before grading historical runs.
-- Emits a clean JSON specification conforming to `urn:quiet-ui:schema:v9:<modality>`.
-- Compiles SVG geometry deterministically via `compile_evidence.py`, or routes browser-drawn SVG charts through `window.QuietSvgLayout` (`quiet-svg-chart-layout.js`) so ticks, gutters, label wrapping, and reference halos never collide.
+Consult `skills/quiet-evidence/` for every plot, table, gauge, or schematic: formulate governing equations and NIST SP 811 units, lock `L1`/`L2`/`L3` rigor, verify sample size `N` and policy effective dates, emit `urn:quiet-ui:schema:v9:<modality>` JSON, and compile via `compile_evidence.py` or `window.QuietSvgLayout` (`quiet-svg-chart-layout.js`) so ticks, gutters, wrapping, and halos never collide.
 
 ### Step 4. Adversarial Murder Board Audit
-Before declaring the interface complete, the agent runs the Murder Board rubric matching the audience lens. If any redline triggers (e.g., data-slot fabrication, cross-pool borrowed targets, missing units, ungrounded Bezier splines, amber status during nominal states, or table truncation on desktop), the artifact is blocked.
-
----
+Run the Murder Board rubric matching the audience lens; block delivery if any redline triggers (data-slot fabrication, cross-pool borrowed targets, missing units, ungrounded Bezier splines, amber status during nominal states, or desktop table truncation).
 
 ## 3. Workflow WF-02 (Workflow B) — Multi-Audience Distillation & Numerical Conservation
 
-A frequent failure mode in technical reporting is creating separate, unlinked documents for executives, engineers, and operators, causing numbers to drift. Quiet UI v9.2 enforces the **Numerical Conservation Law**:
+Quiet UI v9.2 enforces the **Numerical Conservation Law** so executive, engineering, and operator views never drift:
 
 > **Numerical Conservation Invariant**: When distilling one primary system or incident into multiple audience views, the underlying physical truth (parameters, sample rates, abort limits, timestamps, and citations) MUST derive from a single canonical JSON dataset and explicit Data-to-Widget Binding Map. Presentation alters only framing, compression tempo, and coordinate density—never the underlying numbers or unbacked targets.
 
-```
-                         Canonical Numerical Dataset (JSON Truth)
-                                            │
-        ┌───────────────────────────────────┼───────────────────────────────────┐
-        ▼                                   ▼                                   ▼
-  Operator View (Tactical)            Executive View (Minutes)           Discipline Engineer (Proof)
-- Real-time limit redlines          - Net margin & critical path        - Log-decade Allan deviation
-- Interlock override switches       - Variance & mitigation cost        - Residual errors & ±1σ CI
-- Connector pinout callouts         - Go/No-Go decision matrix          - Calibration temperature
-```
+- **Canonical JSON Truth** &rarr; *Operator (Tactical)*: limit redlines, interlock overrides, pinout callouts | *Executive (Minutes)*: net margin, critical path, variance, Go/No-Go matrix | *Discipline Engineer (Proof)*: log-decade Allan deviation, residuals, $\pm 1\sigma$ CI, calibration temperature.
 
 ### Multi-Audience Projection Matrix
 
@@ -414,3 +354,49 @@ Every OAW repository portal separates plain-language discovery, optional interac
 3. **Privacy, Subpath & Hygiene Invariants**:
    - **Relative Subpath Links & Theme Persistence**: Route links use `./` and `../` subpath hrefs while `site-shell.js` carries `?theme=` across routes; pre-paint `legacy_query_keys` (`mode!=overview`, `view`, `world`, `domain`) forwards `/` directly to `demo/index.html?...`.
    - **Path Confinement, Plain Language & Strict Audit**: `load_site_config()` blocks path escapes, backslash/control-char URL obfuscation, unsafe SVGs, and private host/path/agent tokens; starter chrome omits `Quiet` self-badges, bans CSS `!important` and internal jargon, and clears `audit_quiet_html.py <dist> --strict-drift` (`--cdp` across `390px`/`820px`/`1440px`) + `build_social_preview.py --check`.
+
+---
+
+## 16. Workflow WF-11 — Backend-to-Frontend Mechanization, 3-Stop Provenance & Wiring Gates (v9.9.0)
+
+Every analytical figure, interactive workbench, and operational form MUST bind visibly to real backend data contracts rather than disconnected visual mockups or silent placeholder widgets.
+
+### 16.1 Per-Plot 3-Stop `Plot | Table | JSON` & 4-Fact Connection Receipt
+
+Every interactive or data-backed `.va-figure-card` / `.qe-figure` pairs its visual plot with synchronized tabular and raw JSON inspection stops (`Plot | Table | JSON` via `[data-qe-view="plot|table|json"]`) without duplicating page height:
+
+| Stop | Selector / Panel | Synchronization & Collapse Contract |
+| :--- | :--- | :--- |
+| **1. Plot** | `#<id>-chart` (active default) | SVG or ECharts canvas compiled deterministically from canonical payload; responds live to scoped controls and `QuietCardExport.updateBacking(cardEl, next)`. |
+| **2. Table** | `.va-card-table-panel` (`hidden="until-found"`) | Exact `tbody tr` model matching the plotted series (`N = <count> rows` via `[data-qe-row-count]`), left-aligned row keys, right-aligned `.num` cells, and `data-qe-truncated` cap if sliced. |
+| **3. JSON** | `.va-card-json-panel` (`hidden="until-found"`) | Pretty-printed `<code data-qe-json-code>` slice (`receipt`, `headers`, `rows`, `series`), 1-click `Copy JSON`, `.va-receipt-state` warmup/empty banner (`N < 10` or `N = 0`), and the 4-fact Connection Receipt. |
+
+- **4-Fact Connection Receipt (`<dl class="va-connection-receipt" data-qe-receipt>`)**: Every 3-stop card MUST populate four non-empty `[data-receipt-field]` values inside its JSON inspection stop (`[INCOMPLETE_CONNECTION_RECEIPT]` if any is missing or blank):
+  1. **`Backend Producer`** (`data-receipt-field="producer"`): Authoritative compiler, endpoint, or module producing the payload (e.g., `compile_evidence.py`, `/api/v2/telemetry/series`).
+  2. **`Schema`** (`data-receipt-field="schema"`): Explicit offline contract URI (`urn:quiet-ui:schema:v9:<modality>`).
+  3. **`Wired Inputs`** (`data-receipt-field="wired_inputs"`): Comma-separated physical controls, filter chips, or query parameters that causally drive this figure.
+  4. **`Freshness & Sample Count`** (`data-receipt-field="freshness_count"`): Snapshot/stream timestamp paired with `N = <sample_count>` reconciled identically against Table `tbody tr` count (`[PLOT_TABLE_JSON_MISMATCH]`).
+- **Collapsed Panel Hygiene**: Inactive Table/JSON stops use `hidden="until-found"` with terminal `@layer utilities` zero-box rules (`content-visibility: hidden; block-size: 0; border: 0; padding: 0; margin: 0;`) so collapsed panels never leak a top hairline or height (`[HIDDEN_UNTIL_FOUND_BORDER_LEAK]`).
+
+### 16.2 Schema-Bound Read-Only Form Binding & Physical Control Scoping
+
+1. **Read-Only Telemetry & Computed Outputs (`.va-schema-form`)**: Bind live/derived parameters in `.va-schema-field` containers using explicit `<label>` + `<input readonly>` / `<textarea readonly>` / `.va-schema-output` (`font-mono`, `tabular-nums`, `--bg-subtle`) rather than mutable inputs that imply unbacked persistence.
+2. **Physical Control Scoping & Non-Blocking Workbench Panes**:
+   - Every filter bar, range slider, or scope `<select>` (`#v11-shock-chips`, `#v06-bin-chips`, `#v26-growth`, `[data-v24-filter]`, `[data-v22-scope-select]`, or `[data-wf11-perturb]`) MUST mutate its bound stage outputs (Plot/SVG/Canvas geometry or synchronized Table + JSON + Connection Receipt) rather than acting as decorative chrome.
+   - Inside `.va-workbench-panes`, flatten nested `.va-pane .va-card` boxes (`border: 0; box-shadow: none;`, `[NESTED_WORKBENCH_CARD_BORDER]`), prevent desktop (`>= 1280px`) table horizontal overflow (`[DESKTOP_TABLE_HORIZONTAL_SCROLL]`), and render `.va-workbench-panes[data-sheet-open="true"] > .va-reflow-sheet` as an inline reflowing grid column rather than a `showModal()` dimming `::backdrop` or scrim (`[MODAL_SCRIM_BLOCKING_WORKBENCH]`).
+
+### 16.3 Standalone Three-Pass Wiring Validator (`audit_wiring_contract.py` / `--wiring`)
+
+Run the three-pass mechanization gate standalone via `audit_wiring_contract.py` or through `audit_quiet_html.py <target> --wiring` (adding `--cdp` for Pass 3):
+
+| Pass | Script / Mode | Checks & Failure Codes |
+| :--- | :--- | :--- |
+| **Pass 1: Static & Stub Scan** | `audit_wiring_contract.py` (static AST/HTML/JS) | Rejects dead `href="#"`, unwired stub handlers, unlabelled form inputs, and orphan interactive controls lacking target DOM or payload bindings. |
+| **Pass 2: Schema & Receipt Contract** | `audit_wiring_contract.py` (`urn:quiet-ui:schema:v9:*`) | Verifies every 3-stop card embeds valid `qe-export-payload` JSON, all 4 Connection Receipt fields (`producer`, `schema`, `wired_inputs`, `freshness_count`), `sample_count` parity, and schema-bound read-only form attributes. |
+| **Pass 3: Live Chrome CDP Causal & Layout Audit** | `audit_wiring_cdp.py` (`run_wiring_cdp`, `390px`/`900px`/`1440px`) | Sweeps top-level document and `#va-stage-portal` iframe across `(1440, 900, 390)`: asserts `[INCOMPLETE_CONNECTION_RECEIPT]`, `[PLOT_TABLE_JSON_MISMATCH]`, `[HIDDEN_UNTIL_FOUND_BORDER_LEAK]`, `[DESKTOP_TABLE_HORIZONTAL_SCROLL]`, `[NESTED_WORKBENCH_CARD_BORDER]`, and `[MODAL_SCRIM_BLOCKING_WORKBENCH]`, then triggers non-default perturbations at `1440px` and `390px` on `[data-wf11-perturb]` and scoped view controls (`#v11-shock-chips`, `#v06-bin-chips`, `#v26-growth`, `[data-v24-filter="critical"]`, `[data-v22-scope-select]`), asserting measurable Plot/SVG/Canvas OR Table+JSON+Receipt mutation (`[CAUSAL_PERTURBATION_NOOP]`) before cleanly resetting state. |
+
+```bash
+python3 -B skills/quiet-ui/scripts/audit_wiring_cdp.py docs/demo/index.html
+python3 -B skills/quiet-ui/scripts/audit_quiet_html.py docs/demo/index.html --wiring --cdp --allow-showcase-chrome
+```
+

@@ -8,7 +8,6 @@ import argparse
 import json
 import re
 import sys
-import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
@@ -51,28 +50,17 @@ class QuietHTMLAuditor(HTMLParser):
 
     def __init__(self, source: str, *, allow_showcase_chrome: bool = False) -> None:
         super().__init__(convert_charrefs=True)
-        self.source = source
-        self.allow_showcase_chrome = allow_showcase_chrome
-        self.errs: list[str] = []
-        self.css_blocks: list[str] = []
-        self.linked_css: list[str] = []
-        self.linked_js: list[str] = []
+        self.source, self.allow_showcase_chrome = source, allow_showcase_chrome
+        self.errs, self.css_blocks, self.linked_css, self.linked_js = [], [], [], []
         self.inline_js: list[tuple[int, str]] = []
         self.tag_stack: list[tuple[str, dict[str, str]]] = []
-        self.svg_stack: list[dict[str, Any]] = []
-        self.table_stack: list[dict[str, Any]] = []
-        self.recorded_tables: list[dict[str, Any]] = []
-        self._in_style = False
-        self._in_script = False
-        self._script_line = 0
-        self._style_buf: list[str] = []
-        self._script_buf: list[str] = []
-        self._in_svg_title = False
-        self._chrome_entry_len: int | None = None
-        self._chrome_buf: list[str] = []
-        self._ftr_depth = self._ftr_kids = 0
-        self._density_grps: dict[int, int] = {}
+        self.svg_stack, self.table_stack, self.recorded_tables = [], [], []
+        self._in_style = self._in_script = self._in_svg_title = False
         self._ftr_bad = self._tree_card_bad = self._jargon_bad = False
+        self._script_line = self._ftr_depth = self._ftr_kids = 0
+        self._style_buf, self._script_buf, self._chrome_buf = [], [], []
+        self._chrome_entry_len: int | None = None
+        self._density_grps: dict[int, int] = {}
         self._ctrl_cap: list[str] | None = None
         self._ctrl_meta: tuple[Any, ...] | None = None
 
@@ -89,19 +77,15 @@ class QuietHTMLAuditor(HTMLParser):
 
     def _flush_chrome_badge(self) -> None:
         chrome_txt = " ".join(" ".join(self._chrome_buf).split())
-        self._chrome_buf = []
-        self._chrome_entry_len = None
-        if chrome_txt and not self.allow_showcase_chrome:
-            m = SELF_BADGE_RE.search(chrome_txt)
-            if m:
-                self.errs.append(f"[SELF_BADGE] {self.source}: application chrome contains framework self-badge '{m.group(0)}'")
+        self._chrome_buf, self._chrome_entry_len = [], None
+        if chrome_txt and not self.allow_showcase_chrome and (m := SELF_BADGE_RE.search(chrome_txt)):
+            self.errs.append(f"[SELF_BADGE] {self.source}: application chrome contains framework self-badge '{m.group(0)}'")
 
     def close(self) -> None:
         super().close()
         if self._chrome_entry_len is not None:
             self._flush_chrome_badge()
-        max_d = max(self._density_grps.values(), default=0)
-        if max_d > 2:
+        if (max_d := max(self._density_grps.values(), default=0)) > 2:
             self.errs.append(f"[DENSITY_STOP_SPRAWL] {self.source}: {max_d} (>2) density buttons in app chrome; cap M3 density stops at 2")
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -113,9 +97,7 @@ class QuietHTMLAuditor(HTMLParser):
         t = tag.lower()
         ad = {k.lower(): (v or "") for k, v in attrs}
         if t == "script":
-            self._in_script = True
-            self._script_line = self.getpos()[0]
-            self._script_buf = []
+            self._in_script, self._script_line, self._script_buf = True, self.getpos()[0], []
             if ad.get("src"):
                 self.linked_js.append(ad["src"])
             return
@@ -153,8 +135,7 @@ class QuietHTMLAuditor(HTMLParser):
             elif self._ctrl_cap is None:
                 self._ctrl_cap, self._ctrl_meta = [], (len(self.tag_stack), in_d, in_tb, self._ftr_depth > 0, cls, grp_key)
         if t == "style":
-            self._in_style = True
-            self._style_buf = []
+            self._in_style, self._style_buf = True, []
         elif t == "link" and "stylesheet" in ad.get("rel", "").lower() and ad.get("href"):
             self.linked_css.append(ad["href"])
         elif t == "svg":
@@ -166,12 +147,8 @@ class QuietHTMLAuditor(HTMLParser):
         elif t == "title" and self.svg_stack:
             self._in_svg_title = True
         elif t == "table":
-            anc_cls: set[str] = set()
-            inline_wrap = False
-            for _, aa in self.tag_stack:
-                anc_cls.update(aa.get("class", "").split())
-                if re.search(r"overflow(?:-x)?\s*:\s*(?:auto|scroll)", aa.get("style", ""), re.I):
-                    inline_wrap = True
+            anc_cls = {c for _, aa in self.tag_stack for c in aa.get("class", "").split()}
+            inline_wrap = any(re.search(r"overflow(?:-x)?\s*:\s*(?:auto|scroll)", aa.get("style", ""), re.I) for _, aa in self.tag_stack)
             self.table_stack.append({
                 "line": self.getpos()[0], "role": ad.get("role", "").lower(), "anc_cls": anc_cls,
                 "tbl_cls": set(ad.get("class", "").split()), "inline_wrap": inline_wrap, "max_cols": 0, "row_cols": 0,
@@ -195,8 +172,7 @@ class QuietHTMLAuditor(HTMLParser):
         if t == "script":
             if self._in_script and self._script_buf:
                 self.inline_js.append((self._script_line, "".join(self._script_buf)))
-            self._in_script = False
-            self._script_buf = []
+            self._in_script, self._script_buf = False, []
             return
         if self._in_script:
             return
@@ -251,20 +227,47 @@ class QuietHTMLAuditor(HTMLParser):
         if self._ctrl_cap is not None:
             self._ctrl_cap.append(data)
         if data.strip() and not any(t in {"pre", "code"} for t, _ in self.tag_stack):
-            m = BRAIN_TEXT_RE.search(data)
-            if m:
+            if m := BRAIN_TEXT_RE.search(data):
                 self.errs.append(f"[INTERNAL_ID] {self.source}:{self.getpos()[0]}: raw internal identifier '{m.group(0)}'")
             if not self._jargon_bad and DIURNAL_RE.search(data):
                 self._jargon_bad = True
                 self.errs.append(f"[JARGON_TERMINOLOGY] {self.source}:{self.getpos()[0]}: copy uses 'diurnal' — prefer 'Activity by Hour of Day'")
-            in_chrome = any(
-                t in {"header", "nav", "button"} or ad.get("role", "").lower() in {"tab", "toolbar"}
-                for t, ad in self.tag_stack
-            )
-            if in_chrome and not any(t == "svg" for t, _ in self.tag_stack):
-                em = has_chrome_emoji(data)
-                if em:
-                    self.errs.append(f"[EMOJI_IN_CHROME] {self.source}:{self.getpos()[0]}: chrome contains emoji '{em}'")
+            in_chrome = any(t in {"header", "nav", "button"} or ad.get("role", "").lower() in {"tab", "toolbar"} for t, ad in self.tag_stack)
+            if in_chrome and not any(t == "svg" for t, _ in self.tag_stack) and (em := has_chrome_emoji(data)):
+                self.errs.append(f"[EMOJI_IN_CHROME] {self.source}:{self.getpos()[0]}: chrome contains emoji '{em}'")
+
+
+def _resolve_linked_assets(
+    refs: list[str], kind: str, source: str, errs: list[str], *, base_dir: Path | None,
+    web_root: Path | None, mount_prefixes: dict[str, Path] | None, mount_scopes: dict[str, Path] | None,
+    exclude: tuple[str, ...] | list[str] | None, audit_mounted_external: bool, read_out_of_scope: bool,
+) -> list[tuple[Path, str | None, bool]]:
+    resolved, seen, root = [], set(), base_dir or web_root
+    for ref in refs:
+        if matches_exclude(ref, exclude):
+            continue
+        p, pfx, missing = resolve_asset_detail(ref, base_dir=base_dir, web_root=web_root, mount_prefixes=mount_prefixes)
+        if missing:
+            errs.append(f"[MISSING_ASSET] {source}: mounted {kind} not found '{ref}' -> {p}")
+        elif p is not None and not matches_exclude(p, exclude, root=root) and p not in seen:
+            seen.add(p)
+            in_scope = is_asset_in_scope(p, pfx, mount_scopes, audit_mounted_external=audit_mounted_external)
+            txt = p.read_text(encoding="utf-8", errors="ignore") if (in_scope or read_out_of_scope) else None
+            resolved.append((p, txt, in_scope))
+    return resolved
+
+
+def _run_wiring_gate(
+    target: str | Path, *, schema: str | Path | None = None, cdp: bool = False,
+    mount_prefixes: dict[str, Path] | None = None, allow_showcase_chrome: bool = False,
+) -> list[str]:
+    """Lazily run WF-11 Pass 1-3 wiring audit; imports audit_wiring_contract only on demand."""
+    try:
+        from audit_wiring_contract import audit_wiring
+    except ImportError as exc:
+        return [f"[WIRING_UNAVAILABLE] --wiring requested but audit_wiring_contract unavailable: {exc}"]
+    res = audit_wiring(target, schema=schema, cdp=cdp, mount_prefixes=mount_prefixes, allow_showcase_chrome=allow_showcase_chrome)
+    return list(res.get("findings") or [])
 
 
 def audit_html_text(
@@ -283,21 +286,15 @@ def audit_html_text(
         audit_js_text(js_body, f"{source}:{line_no} <script>", auditor.errs)
         audit_js_blocklist(js_body, f"{source}:{line_no} <script>", context, auditor.errs)
 
-    css_parts, in_scope_css, seen_css = list(auditor.css_blocks), [], set()
-    for href in auditor.linked_css:
-        if matches_exclude(href, exclude):
-            continue
-        css_p, pfx, missing = resolve_asset_detail(href, base_dir=base_dir, web_root=web_root, mount_prefixes=mount_prefixes)
-        if missing:
-            auditor.errs.append(f"[MISSING_ASSET] {source}: mounted stylesheet not found '{href}' -> {css_p}")
-            continue
-        if css_p is None or matches_exclude(css_p, exclude, root=base_dir or web_root) or css_p in seen_css:
-            continue
-        seen_css.add(css_p)
-        css_txt = css_p.read_text(encoding="utf-8", errors="ignore")
-        css_parts.append(css_txt)
-        if is_asset_in_scope(css_p, pfx, mount_scopes, audit_mounted_external=audit_mounted_external):
-            in_scope_css.append((str(css_p), css_txt))
+    css_parts, in_scope_css = list(auditor.css_blocks), []
+    for css_p, css_txt, in_scope in _resolve_linked_assets(
+        auditor.linked_css, "stylesheet", source, auditor.errs, base_dir=base_dir, web_root=web_root,
+        mount_prefixes=mount_prefixes, mount_scopes=mount_scopes, exclude=exclude, audit_mounted_external=audit_mounted_external, read_out_of_scope=True,
+    ):
+        if css_txt is not None:
+            css_parts.append(css_txt)
+            if in_scope:
+                in_scope_css.append((str(css_p), css_txt))
 
     all_css = COMMENT_RE.sub(" ", "\n".join(css_parts))
     combined_order = extract_layer_order(all_css)
@@ -312,19 +309,11 @@ def audit_html_text(
         if combined_order and not extract_layer_order(clean_blk):
             check_hidden_layer_css(clean_blk, f"{source} <style>", auditor.errs, layer_order=combined_order)
 
-    seen_js: set[Path] = set()
-    for src in auditor.linked_js:
-        if matches_exclude(src, exclude):
-            continue
-        js_p, pfx, missing = resolve_asset_detail(src, base_dir=base_dir, web_root=web_root, mount_prefixes=mount_prefixes)
-        if missing:
-            auditor.errs.append(f"[MISSING_ASSET] {source}: mounted script not found '{src}' -> {js_p}")
-            continue
-        if js_p is None or matches_exclude(js_p, exclude, root=base_dir or web_root) or js_p in seen_js:
-            continue
-        seen_js.add(js_p)
-        if is_asset_in_scope(js_p, pfx, mount_scopes, audit_mounted_external=audit_mounted_external):
-            js_txt = js_p.read_text(encoding="utf-8", errors="ignore")
+    for js_p, js_txt, in_scope in _resolve_linked_assets(
+        auditor.linked_js, "script", source, auditor.errs, base_dir=base_dir, web_root=web_root,
+        mount_prefixes=mount_prefixes, mount_scopes=mount_scopes, exclude=exclude, audit_mounted_external=audit_mounted_external, read_out_of_scope=False,
+    ):
+        if in_scope and js_txt is not None:
             audit_js_text(js_txt, str(js_p), auditor.errs)
             audit_js_blocklist(js_txt, str(js_p), context, auditor.errs)
 
@@ -342,6 +331,7 @@ def audit_static_target(
     target: str, *, web_root: Path | None = None, mount_prefixes: dict[str, Path] | None = None,
     exclude: tuple[str, ...] | list[str] | None = None, audit_mounted_external: bool = False,
     allow_showcase_chrome: bool = False, strict_drift: bool = False, context: dict[str, Any] | None = None,
+    wiring: bool = False, wiring_schema: str | Path | None = None,
 ) -> tuple[list[str], list[Path]]:
     """Audit a file, directory, or HTTP(S) URL statically; return (errors, html_files)."""
     errs, mount_scopes = [], compute_mount_scopes(target, mount_prefixes)
@@ -350,10 +340,12 @@ def audit_static_target(
             html = resp.read().decode("utf-8", errors="ignore")
         errs.extend(audit_html_text(
             html, target, web_root=web_root, mount_prefixes=mount_prefixes, mount_scopes=mount_scopes,
-            exclude=exclude, audit_mounted_external=audit_mounted_external,
-            allow_showcase_chrome=allow_showcase_chrome, strict_drift=strict_drift, context=context,
+            exclude=exclude, audit_mounted_external=audit_mounted_external, allow_showcase_chrome=allow_showcase_chrome,
+            strict_drift=strict_drift, context=context,
         ))
-        return errs, []
+        if wiring or wiring_schema:
+            errs.extend(_run_wiring_gate(target, schema=wiring_schema, mount_prefixes=mount_prefixes, allow_showcase_chrome=allow_showcase_chrome))
+        return list(dict.fromkeys(errs)), []
     path = Path(target).resolve()
     if not path.exists():
         return [f"[MISSING_TARGET] Not found: {target}"], []
@@ -362,14 +354,7 @@ def audit_static_target(
         if p.is_file() and p.resolve().is_relative_to(path) and not (set(p.parts) & SKIP_DIRS)
         and not matches_exclude(p, exclude, root=path) and p.suffix.lower() in {".html", ".htm", ".css", ".js", ".json"}
     )
-    html_files, eff_root, seen_msgs = [], web_root if web_root is not None else (path if path.is_dir() else None), set()
-
-    def _add(msgs: list[str]) -> None:
-        for msg in msgs:
-            if msg not in seen_msgs:
-                seen_msgs.add(msg)
-                errs.append(msg)
-
+    html_files, eff_root = [], web_root if web_root is not None else (path if path.is_dir() else None)
     for f in files:
         txt, sfx, tmp = f.read_text(encoding="utf-8", errors="ignore"), f.suffix.lower(), []
         if sfx == ".css":
@@ -385,18 +370,22 @@ def audit_static_target(
         else:
             html_files.append(f)
             tmp = audit_html_text(
-                txt, str(f), base_dir=f.parent, web_root=eff_root, mount_prefixes=mount_prefixes,
-                mount_scopes=mount_scopes, exclude=exclude, audit_mounted_external=audit_mounted_external,
-                allow_showcase_chrome=allow_showcase_chrome, strict_drift=strict_drift, context=context,
+                txt, str(f), base_dir=f.parent, web_root=eff_root, mount_prefixes=mount_prefixes, mount_scopes=mount_scopes,
+                exclude=exclude, audit_mounted_external=audit_mounted_external, allow_showcase_chrome=allow_showcase_chrome,
+                strict_drift=strict_drift, context=context,
             )
-        _add(tmp)
-    return errs, html_files
+        errs.extend(tmp)
+    if wiring or wiring_schema:
+        errs.extend(_run_wiring_gate(target, schema=wiring_schema, mount_prefixes=mount_prefixes, allow_showcase_chrome=allow_showcase_chrome))
+    return list(dict.fromkeys(errs)), html_files
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Portable Quiet UI v9.7.0 HTML/CSS/JS & CDP Linter.")
     parser.add_argument("target", nargs="?", help="HTML/CSS/JS file, directory, or http(s):// URL")
     parser.add_argument("--cdp", action="store_true", help="Run Headless Chrome checks across 390, 820, and 1440px")
+    parser.add_argument("--wiring", action="store_true", help="Run WF-11 Pass 1-3 wiring/schema checks (Pass 3 CDP when --cdp is set)")
+    parser.add_argument("--wiring-schema", help="Optional OpenAPI/JSON Schema path passed to WF-11 --wiring checks")
     parser.add_argument("--web-root", help="Filesystem web root for resolving leading '/' CSS and JS paths")
     parser.add_argument("--mount-prefix", action="append", default=[], help="Mount mapping PREFIX=DIR for resolving rooted assets (repeatable)")
     parser.add_argument("--exclude", action="append", default=[], help="Exclude filename, path suffix, or glob pattern (repeatable)")
@@ -430,12 +419,14 @@ def main(argv: list[str] | None = None) -> int:
         errs.extend(st_errs)
         if args.cdp:
             errs.extend(run_cdp_target(args.target, html_files, allow_showcase_chrome=args.allow_showcase_chrome, context=ctx))
+        if args.wiring or args.wiring_schema:
+            errs.extend(_run_wiring_gate(args.target, schema=args.wiring_schema, cdp=args.cdp, mount_prefixes=mounts, allow_showcase_chrome=args.allow_showcase_chrome))
+        errs = list(dict.fromkeys(errs))
 
     if args.json:
         print(json.dumps({"ok": not errs, "errors": errs}, indent=2))
     elif errs:
-        for e in errs:
-            print(f"[FAIL] {e}")
+        print("\n".join(f"[FAIL] {e}" for e in errs))
         print(f"[ERROR] {len(errs)} Quiet UI lint violation(s) found.")
     else:
         print(f"[PASS] Quiet UI audit clean -> {args.target}")

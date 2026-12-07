@@ -51,6 +51,7 @@ EVIDENCE_CSS_PARTS: tuple[str, ...] = (
     "src/css/18-editorial-print-rules.css",
     "src/css/19-alarm-lifecycle.css",
     "src/css/20-wave2-archetypes.css",
+    "src/css/21-workbench-craft.css",
 )
 
 
@@ -83,9 +84,11 @@ def _render_evidence_bundle_js() -> str:
         "src/js/quiet-period-stepper.js",
         "src/js/quiet-sankey-layout.js",
         "src/js/quiet-card-export.js",
+        "src/js/quiet-v11-solver.js",
         "src/js/quiet-alarm-trace.js",
         "src/js/quiet-alarm-lifecycle.js",
         "src/js/quiet-wave2-svg.js",
+        "src/js/quiet-wave2-backing.js",
         "src/js/quiet-wave2-interactions.js",
     )
     parts = [
@@ -159,7 +162,7 @@ def _collect_bench_search_entries(bench_html: str) -> list[dict[str, Any]]:
     """Collect deterministic search entries for all 53 Evidence Bench specimens."""
     entries: list[dict[str, Any]] = []
     for attrs, body in re.findall(r"<article\b([^>]*)>(.*?)</article>", bench_html, flags=re.S):
-        id_m = re.search(r'<figure\b[^>]*\bid="([^"]+)"', body) or re.search(r'\bid="([^"]+)"', body)
+        id_m = re.match(r'\s*<(?:figure|div)\b[^>]*\bid="([^"]+)"', body) or re.search(r'\bid="([^"]+)"', body)
         head_m = re.search(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]>", body, flags=re.S)
         if not id_m or not head_m:
             continue

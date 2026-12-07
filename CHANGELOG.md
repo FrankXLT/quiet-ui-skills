@@ -2,6 +2,17 @@
 
 All notable changes to **Quiet UI Skills** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [9.9.0] - 2026-12-07
+
+### Added
+- **Per-Plot Three-Stop Backing (`Plot | Table | JSON`) & 4-Fact Connection Receipts**: Upgraded `skills/quiet-evidence/scripts/compilers/civic_matrix_and_export.py`, `skills/quiet-evidence/scripts/compile_evidence.py`, `src/js/quiet-card-export.js`, and `src/js/quiet-wave2-backing.js` so quantitative plots serve visual figures, unit-annotated tables, and live JSON payloads from one backing object topped by `Producer`, `Schema`, `Wired Inputs`, and `Freshness & N` receipts with `Warming up` (`N < 10`) and zero-match states (`v06`, `v11`, `v22`, `v24`, `v25`, `v26`, and `S52`–`S53`).
+- **Dynamic Treasury Stress Solver (`v11`) & Workbench Craft (`src/css/21-workbench-craft.css`)**: Replaced fixed `v11` shock placeholders with `src/js/quiet-v11-solver.js`, schema-bound `<form class="va-schema-form">` / `<output data-field-path>` summaries across views, reflowing `.va-reflow-sheet` side drawers without modal scrims, and bordered `.va-filter-select` toolbar controls.
+- **Standalone MIT 3-Pass Wiring Validator (`WF-11`)**: Added `skills/quiet-ui/scripts/audit_wiring_static.py`, `skills/quiet-ui/scripts/audit_wiring_cdp.py`, and `skills/quiet-ui/scripts/audit_wiring_contract.py` (plus `--wiring` / `--wiring-schema` in `skills/quiet-ui/scripts/audit_quiet_html.py`) and updated skill guides and `docs/WORKFLOWS.md` with Schema-Bound Read-Only Form Controllers and Physical Control Scoping (`tests/test_v990_wiring_and_provenance.py`).
+
+### Fixed
+- **Horizon Select & Mobile Subbar Clearance**: Scoped `.va-inline-scope-select` underline styling in `src/css/17-editorial-research-brief.css` to narrative prose selects so `#v11-window-select` (`HORIZON`) renders as a bordered `.va-filter-select` aligned inline beside the shock pills inside `.v11-toolbar-row`, and expanded mobile (`< 520px`) `.va-shell-topbar` height in `src/css/06-stage-remediations.css` (`min-block-size: 56px`) so `#va-drawer-open-btn` clears the bottom hairline across all 26 views.
+- **Social Preview Raster**: Regenerated `docs/assets/quiet-ui-social.png` (`1280x640`) and SVG card for `V9.9` via `scripts/build_social_preview.py`.
+
 ## [9.8.0] - 2026-11-26
 
 ### Added

@@ -22,6 +22,9 @@ UX_DRIFT_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_ux_and_dri
 WORKBENCH_PROBES_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_workbench_probes.py"
 EDITORIAL_PRINT_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_editorial_print.py"
 WAVE35_PROBES_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_wave35_probes.py"
+WIRING_STATIC_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_wiring_static.py"
+WIRING_CDP_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_wiring_cdp.py"
+WIRING_CONTRACT_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_wiring_contract.py"
 COMPILER_SRC = REPO_ROOT / "skills" / "quiet-evidence" / "scripts" / "compile_evidence.py"
 
 VALID_HTML = """<!DOCTYPE html>
@@ -66,6 +69,9 @@ class TestPortableAuditor(unittest.TestCase):
         shutil.copy2(WORKBENCH_PROBES_SRC, self.tmp_dir / "audit_workbench_probes.py")
         shutil.copy2(EDITORIAL_PRINT_SRC, self.tmp_dir / "audit_editorial_print.py")
         shutil.copy2(WAVE35_PROBES_SRC, self.tmp_dir / "audit_wave35_probes.py")
+        shutil.copy2(WIRING_STATIC_SRC, self.tmp_dir / "audit_wiring_static.py")
+        shutil.copy2(WIRING_CDP_SRC, self.tmp_dir / "audit_wiring_cdp.py")
+        shutil.copy2(WIRING_CONTRACT_SRC, self.tmp_dir / "audit_wiring_contract.py")
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -416,6 +422,24 @@ class TestPortableAuditor(unittest.TestCase):
         r_cdp_bad = self._run_auditor(bad_chrome, "--cdp")
         self.assertEqual(r_cdp_bad.returncode, 1, r_cdp_bad.stdout)
         self.assertIn("[SELF_BADGE]", r_cdp_bad.stdout)
+
+    def test_v99_isolated_wiring_smoke(self) -> None:
+        spec_p, ok_p = self.tmp_dir / "wire.json", self.tmp_dir / "wire_ok.html"
+        spec = {"$schema": "urn:quiet-ui:schema:v9:scalar", "id": "wire-scalar", "metadata": {"title": "Wire Check", "rigor_level": "L2"}, "quantity": {"name": "Voltage", "symbol": "V", "unit": "V"}, "measurement": {"nominal_value": 5.0, "uncertainty": 0.1}, "status_annunciator": {"state": "NOMINAL"}}
+        spec_p.write_text(json.dumps(spec), encoding="utf-8")
+        subprocess.run([sys.executable, "-B", str(COMPILER_SRC), str(spec_p), "--out", str(ok_p)], cwd=self.tmp_dir, check=True)
+        r_ok = self._run_auditor(ok_p, "--wiring", "--json")
+        self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
+        self.assertTrue(json.loads(r_ok.stdout)["ok"])
+        bad_p = self.tmp_dir / "wire_bad.html"
+        bad_p.write_text('<!DOCTYPE html><html lang="en"><body><main><button type="button" onclick="missingHandler()">Apply</button><select aria-label="Mode"><option value="">Coming soon</option></select></main></body></html>', encoding="utf-8")
+        r_bad = self._run_auditor(bad_p, "--wiring", "--json")
+        self.assertEqual(r_bad.returncode, 1, r_bad.stdout)
+        out = json.loads(r_bad.stdout)
+        self.assertFalse(out["ok"])
+        errs = "\n".join(out["errors"])
+        self.assertIn("[DEAD_CONTROL_HANDLER]", errs)
+        self.assertIn("[STUB_PLACEHOLDER_OPTION]", errs)
 
 
 if __name__ == "__main__":

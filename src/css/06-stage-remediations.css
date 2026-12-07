@@ -174,7 +174,7 @@
 
   /* Mobile (< 520px) Touch Hit Targets */
   @media (max-width: 519px) {
-    .va-shell-topbar { min-block-size: 40px; block-size: 40px; padding: 0 0.55rem; }
+    .va-shell-topbar, html[data-effective-nav] .va-shell-topbar { min-block-size: 56px; block-size: auto; padding: 0.375rem 0.65rem; }
     .va-shell-topbar-links { display: none; }
     #va-drawer-open-btn { min-block-size: 44px; min-inline-size: 44px; display: inline-flex; align-items: center; justify-content: center; }
   }

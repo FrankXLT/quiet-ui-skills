@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import json
 from typing import Iterable
 
 _V23_DIFF_ROWS: tuple[tuple[str, str, str, str, str, str, str], ...] = (
@@ -287,82 +288,108 @@ def _v24_table_body(events: Iterable[dict[str, str]]) -> str:
     return "".join(trs)
 
 
+def _v24_hist_three_stop(hist_svg: str) -> str:
+    """Wrap v24 histogram in 3-stop Plot | Table | JSON panels, 4-fact Connection Receipt, and payload."""
+    cid = "v24-triage-histogram"
+    hdrs = ("Bucket UTC", "Critical", "Warning", "Auth/TLS", "Nominal", "Total")
+    rows = [[b, str(c), str(w), str(a), str(n), str(c + w + a + n)] for b, c, w, a, n in _V24_BUCKETS]
+    rec = {
+        "producer": "/api/v9/incidents/triage-stream", "schema": "urn:quiet-ui:schema:v9:triage-histogram",
+        "wired_inputs": "severity=all, q='', bucket=none", "freshness": "48 events · stream live", "sample_count": len(rows),
+    }
+    series = [{"bucket": b, "critical": c, "warning": w, "auth_tls": a, "nominal": n} for b, c, w, a, n in _V24_BUCKETS]
+    payload = {"title": "Event Volume & Severity Timeline (24 Buckets)", "receipt": rec, "headers": list(hdrs), "rows": rows, "series": series}
+    safe_json = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+    pretty = html.escape(json.dumps({"title": payload["title"], "receipt": rec, "headers": list(hdrs), "rows": rows[:20], "series": series[:8]}, indent=2, ensure_ascii=False))
+    ths = "".join(f'<th scope="col"{"" if i == 0 else " class=\"num\""}>{h}</th>' for i, h in enumerate(hdrs))
+    trs = "".join(f'<tr><th scope="row">{r[0]}</th>' + "".join(f'<td class="num" data-label="{hdrs[i]}">{c}</td>' for i, c in enumerate(r[1:], 1)) + "</tr>" for r in rows)
+    btns = "".join(
+        f'<button type="button" class="va-seg-btn{" is-active" if v == "plot" else ""}" data-qe-view="{v}" aria-pressed="{"true" if v == "plot" else "false"}" aria-controls="{cid}-{sfx}">{lbl}</button>'
+        for v, sfx, lbl in (("plot", "chart", "Plot"), ("table", "table", "Table"), ("json", "json", "JSON"))
+    )
+    leg = "".join(f'<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="{t}"></span>{lbl}</span>' for t, lbl in (("danger", "Critical Faults (9)"), ("warn", "Warnings (14)"), ("focal", "Auth &amp; TLS (11)"), ("muted", "Nominal (14)")))
+    rec_items = "".join(
+        f'<div class="va-receipt-item"><dt>{dt}</dt><dd data-receipt-field="{fk}">{dv}</dd></div>'
+        for dt, fk, dv in (
+            ("Backend Producer", "producer", "/api/v9/incidents/triage-stream"),
+            ("Schema", "schema", "urn:quiet-ui:schema:v9:triage-histogram"),
+            ("Wired Inputs", "wired_inputs", "severity=all, q=&#x27;&#x27;, bucket=none"),
+            ("Freshness &amp; Sample Count", "freshness_count", f"48 events · stream live · N = {len(rows)}"),
+        )
+    )
+    return (
+        f'<div class="va-card-actions"><div class="va-toolbar-joined va-chart-table-switch" role="group" aria-label="View format" data-qe-mode="plot">{btns}</div>'
+        '<div class="va-copy-group"><button type="button" class="va-action-btn" data-qe-copy="tsv">Copy data</button>'
+        '<button type="button" class="va-action-btn" data-qe-copy="ai">Copy for AI</button><span class="va-copy-status qe-copy-status" role="status" aria-live="polite"></span></div></div>'
+        f'<div class="va-card-chart-panel" id="{cid}-chart"><div class="w2-svg-box w2-hist-wrap">{hist_svg}</div>'
+        '<div class="va-incident-span" data-state="fault"><span class="va-mode-pill-inline">Coalesced Streak</span>'
+        '<span>14:20Z–14:35Z burst · 9 critical faults across checkout-api &amp; auth-gateway</span></div>'
+        f'<div class="w2-legend-row" aria-label="Telemetry severity legend">{leg}</div></div>'
+        f'<div class="va-card-table-panel" id="{cid}-table" hidden="until-found"><div class="va-panel-body">'
+        '<div class="va-table-top-bar"><span class="va-table-row-count" data-qe-row-count>N = 24 buckets (48 events)</span></div><p class="va-receipt-state" data-qe-state-msg hidden></p>'
+        '<div class="va-table-wrap qe-table-wrap" tabindex="0" role="region" aria-label="Event histogram buckets data table">'
+        f'<table class="booktabs qe-table"><caption class="qe-table-caption qe-caption-sr">Event Volume &amp; Severity Timeline</caption><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table></div></div></div>'
+        f'<div class="va-card-json-panel" id="{cid}-json" hidden="until-found"><div class="va-panel-body">'
+        '<div class="va-table-top-bar"><span class="va-table-row-count" data-qe-row-count>N = 48 events</span><button type="button" class="va-footer-link" data-qe-copy="json">Copy JSON</button></div>'
+        f'<dl class="va-connection-receipt" data-qe-receipt aria-label="Connection Receipt">{rec_items}</dl>'
+        f'<p class="va-receipt-state" data-qe-state-msg hidden></p><div class="va-json-pre qe-json-pre"><code class="va-json-code" data-qe-json-code>{pretty}</code></div></div></div>'
+        f'<script type="application/json" class="qe-export-payload">{safe_json}</script>'
+    )
+
+
+def _v24_inspector_html(first: dict[str, str]) -> str:
+    """Render schema-bound read-only telemetry row inspector preserving all v24 hooks."""
+    fields = (
+        ("Timestamp", ' class="w2-num"', "data-insp-ts", "event.ts", first["ts"]),
+        ("Service", ' class="w2-code"', "data-insp-svc", "event.service", first["svc"]),
+        ("Span ID", ' class="w2-num"', "data-insp-span", "event.span_id", first["span"]),
+        ("Trace ID", ' class="w2-num"', "data-insp-trace", "event.trace_id", first["trace"]),
+        ("Upstream Caller", ' class="w2-code"', "data-insp-caller", "event.caller", first["caller"]),
+        ("Status / Latency", ' class="w2-num"', "data-insp-code", "event.status_latency", f'{first["code"]} · {first["dur"]}'),
+        ("Event Detail", "", "data-insp-msg", "event.message", html.escape(first["msg"])),
+    )
+    dl_rows = "".join(f'<dt>{dt}</dt><dd><output{cls} {attr} data-field-path="{fp}">{val}</output></dd>' for dt, cls, attr, fp, val in fields)
+    return (
+        '<aside class="w2-inspector" aria-label="Selected telemetry row inspector" data-v24-inspector>'
+        '<div class="w2-card-hdr"><h4 class="w2-card-title w2-inspector-title">Row Inspector</h4>'
+        f'<span class="va-pill" data-variant="tag" data-state="{_badge_state(first["sev"])}" data-insp-sev>{first["sev"]}</span></div>'
+        '<div class="w2-insp-empty" data-v24-insp-empty hidden><p><strong>No matching row selected</strong> — adjust the active filter or search query, or click <em>Clear filters</em> to restore rows.</p></div>'
+        '<div data-v24-insp-body><form class="va-schema-form" data-schema="urn:quiet-ui:schema:v9:triage-event" data-producer="/api/v9/incidents/triage-stream">'
+        f'<dl class="w2-dl">{dl_rows}</dl></form>'
+        '<div class="w2-btn-group w2-table-mt"><button type="button" class="w2-action-btn" data-v24-copy>Copy Trace Summary</button>'
+        '<span class="w2-kpi-sub" role="status" aria-live="polite" data-v24-copy-status></span></div></div></aside>'
+    )
+
+
 def build_v24_html() -> str:
     """Build View v24 High-Row Log & Telemetry Event Triage Desk (48 events)."""
     events = generate_v24_events()
-    first = events[0]
-    kpis = (
-        ("Total Events", "48", "60-min window (14:00Z–15:00Z)", "nominal"),
-        ("Error Burst Peak", "14:20Z–14:35Z", "9 critical faults clustered", "fault"),
-        ("Affected Services", "4", "checkout-api, auth-gateway, token-signer, tls-ingress", "warn"),
-        ("Median Triage Latency", "148.0 ms", "Baseline health latency 45.0 ms", "nominal"),
-    )
-    kpi_html = "".join(
-        f'<div class="w2-kpi-tile" data-state="{st}"><span class="w2-kpi-lbl">{lbl}</span>'
-        f'<span class="w2-kpi-val">{val}</span><span class="w2-kpi-sub">{sub}</span></div>'
-        for lbl, val, sub, st in kpis
+    kpis = (("Total Events", "48", "60-min window (14:00Z–15:00Z)", "nominal"), ("Error Burst Peak", "14:20Z–14:35Z", "9 critical faults clustered", "fault"),
+            ("Affected Services", "4", "checkout-api, auth-gateway, token-signer, tls-ingress", "warn"), ("Median Triage Latency", "148.0 ms", "Baseline health latency 45.0 ms", "nominal"))
+    kpi_html = "".join(f'<div class="w2-kpi-tile" data-state="{st}"><span class="w2-kpi-lbl">{lbl}</span><span class="w2-kpi-val">{val}</span><span class="w2-kpi-sub">{sub}</span></div>' for lbl, val, sub, st in kpis)
+    filters = "".join(
+        f'<button type="button" class="w2-filter-btn" data-v24-filter="{fk}" aria-pressed="{"true" if fk == "all" else "false"}">{fl}</button>'
+        for fk, fl in (("all", "All (48)"), ("critical", "Critical Faults (9)"), ("warning", "Warnings (14)"), ("auth_tls", "Auth &amp; TLS (11)"), ("nominal", "Nominal (14)"))
     )
     return (
-        '<div class="w2-stack" data-v24-scope="studio">'
-        f'<div class="w2-kpi-grid">{kpi_html}</div>'
-        '<section class="w2-card" aria-labelledby="v24-hist-title">'
-        '<div class="w2-card-hdr"><div>'
-        '<h2 id="v24-hist-title" class="w2-card-title">Event Volume &amp; Severity Timeline (24 Buckets · 14:00Z–15:00Z)</h2>'
+        f'<div class="w2-stack" data-v24-scope="studio"><div class="w2-kpi-grid">{kpi_html}</div>'
+        '<figure class="va-figure-card qe-figure w2-card" id="v24-hist-card" data-qe-card="v24-triage-histogram" aria-labelledby="v24-hist-title">'
+        '<div class="w2-card-hdr"><div><h2 id="v24-hist-title" class="w2-card-title">Event Volume &amp; Severity Timeline (24 Buckets · 14:00Z–15:00Z)</h2>'
         '<p class="w2-card-sub">Click any 2.5-minute bucket bar to isolate burst events across services.</p>'
-        '</div><span class="w2-num" data-v24-visible-count>Showing 48 / 48 events</span></div>'
-        f'<div class="w2-svg-box">{build_v24_histogram_svg()}</div>'
-        '<div class="w2-legend-row" aria-label="Telemetry severity legend">'
-        '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="danger"></span>Critical Faults (9)</span>'
-        '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="warn"></span>Warnings (14)</span>'
-        '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="focal"></span>Auth &amp; TLS (11)</span>'
-        '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="muted"></span>Nominal (14)</span>'
-        '</div></section>'
-        '<section class="w2-card" aria-labelledby="v24-desk-title">'
-        '<div class="w2-card-hdr"><div>'
+        '</div><div class="w2-btn-group"><span class="va-mode-pill-inline">24-Bucket Stream</span>'
+        f'<span class="w2-num" data-v24-visible-count>Showing 48 / 48 events</span></div></div>{_v24_hist_three_stop(build_v24_histogram_svg())}</figure>'
+        '<section class="w2-card" aria-labelledby="v24-desk-title"><div class="w2-card-hdr"><div>'
         '<h3 id="v24-desk-title" class="w2-card-title">Structured Event Stream &amp; Live Row Inspector</h3>'
         '<p class="w2-card-sub">Filter 48 telemetry rows by severity or search trace, span, and service attributes.</p>'
-        '</div></div>'
-        '<div class="w2-toolbar" role="region" aria-label="Telemetry triage filters">'
-        '<div class="w2-btn-group">'
-        '<button type="button" class="w2-filter-btn" data-v24-filter="all" aria-pressed="true">All (48)</button>'
-        '<button type="button" class="w2-filter-btn" data-v24-filter="critical" aria-pressed="false">Critical Faults (9)</button>'
-        '<button type="button" class="w2-filter-btn" data-v24-filter="warning" aria-pressed="false">Warnings (14)</button>'
-        '<button type="button" class="w2-filter-btn" data-v24-filter="auth_tls" aria-pressed="false">Auth &amp; TLS (11)</button>'
-        '<button type="button" class="w2-filter-btn" data-v24-filter="nominal" aria-pressed="false">Nominal (14)</button>'
-        '</div>'
-        '<div class="w2-search-wrap">'
-        '<label class="w2-search-lbl" for="v24-search-input">Search stream</label>'
-        '<input type="search" id="v24-search-input" class="w2-search-input" placeholder="Service, span ID, message..." data-v24-search/>'
-        '</div></div>'
-        '<div class="v24-split">'
-        '<div class="va-table-wrap w2-table-wrap v24-table-scroll" role="region" aria-label="Telemetry event table">'
-        '<table class="w2-table" data-v24-table>'
-        '<thead><tr><th>UTC Time</th><th>Service</th><th>Span ID</th><th>Dur.</th><th>Level</th><th>Event Summary</th></tr></thead>'
+        '</div><span class="va-mode-pill-inline">48 Indexed Spans</span></div>'
+        f'<div class="w2-toolbar" role="region" aria-label="Telemetry triage filters"><div class="w2-btn-group">{filters}</div>'
+        '<div class="w2-search-wrap"><label class="w2-search-lbl" for="v24-search-input">Search stream</label>'
+        '<input type="search" id="v24-search-input" class="w2-search-input" placeholder="Service, span ID, message..." data-v24-search/></div></div>'
+        '<div class="v24-split"><div class="va-table-wrap w2-table-wrap v24-table-scroll" role="region" aria-label="Telemetry event table">'
+        '<table class="w2-table" data-v24-table><thead><tr><th>UTC Time</th><th>Service</th><th>Span ID</th><th>Dur.</th><th>Level</th><th>Event Summary</th></tr></thead>'
         f'<tbody data-v24-tbody>{_v24_table_body(events)}</tbody></table>'
-        '<div class="va-empty-state" data-kind="filtered" data-v24-empty hidden>'
-        '<p><strong>No matching telemetry rows</strong> in this filter or search query.</p>'
-        '<button type="button" class="w2-action-btn" data-tone="primary" data-v24-clear>Clear filters</button>'
-        '</div></div>'
-        '<aside class="w2-inspector" aria-label="Selected telemetry row inspector" data-v24-inspector>'
-        '<div class="w2-card-hdr">'
-        '<h4 class="w2-card-title w2-inspector-title">Row Inspector</h4>'
-        f'<span class="va-pill" data-variant="tag" data-state="{_badge_state(first["sev"])}" data-insp-sev>{first["sev"]}</span></div>'
-        '<div class="w2-insp-empty" data-v24-insp-empty hidden>'
-        '<p><strong>No matching row selected</strong> — adjust the active filter or search query, or click <em>Clear filters</em> to restore rows.</p>'
-        '</div>'
-        '<div data-v24-insp-body>'
-        '<dl class="w2-dl">'
-        f'<dt>Timestamp</dt><dd class="w2-num" data-insp-ts>{first["ts"]}</dd>'
-        f'<dt>Service</dt><dd class="w2-code" data-insp-svc>{first["svc"]}</dd>'
-        f'<dt>Span ID</dt><dd class="w2-num" data-insp-span>{first["span"]}</dd>'
-        f'<dt>Trace ID</dt><dd class="w2-num" data-insp-trace>{first["trace"]}</dd>'
-        f'<dt>Upstream Caller</dt><dd class="w2-code" data-insp-caller>{first["caller"]}</dd>'
-        f'<dt>Status / Latency</dt><dd class="w2-num" data-insp-code>{first["code"]} · {first["dur"]}</dd>'
-        f'<dt>Event Detail</dt><dd data-insp-msg>{html.escape(first["msg"])}</dd>'
-        '</dl>'
-        '<div class="w2-btn-group w2-table-mt"><button type="button" class="w2-action-btn" data-v24-copy>Copy Trace Summary</button>'
-        '<span class="w2-kpi-sub" role="status" aria-live="polite" data-v24-copy-status></span></div>'
-        '</div></aside></div></section></div>'
+        '<div class="va-empty-state" data-kind="filtered" data-v24-empty hidden><p><strong>No matching telemetry rows</strong> in this filter or search query.</p>'
+        f'<button type="button" class="w2-action-btn" data-tone="primary" data-v24-clear>Clear filters</button></div></div>{_v24_inspector_html(events[0])}</div></section></div>'
     )
 
 

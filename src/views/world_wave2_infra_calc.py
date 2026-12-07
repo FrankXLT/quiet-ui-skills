@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import json
 
 _V25_STATIONS: tuple[tuple[str, int, int, int, float, float, str, str], ...] = (
     ("CLS-Alpha Shore Landing", 0, 0, 1120, 0.4, 26.0, "NOMINAL", "shelf"),
@@ -128,6 +129,51 @@ def build_v25_osnr_svg() -> str:
     )
 
 
+def _qe_three_stop_body(
+    card_id: str, title: str, plot_html: str, headers: tuple[str, ...],
+    num_cols: tuple[bool, ...], rows: list[list[str]], receipt: dict[str, object],
+    series: list[dict[str, object]], row_lbl: str, fresh_cnt: str,
+) -> str:
+    """Render shared 3-stop Plot | Table | JSON switcher, panels, 4-fact Connection Receipt, and payload."""
+    ths = "".join(f'<th scope="col"{" class=\"num\"" if num_cols[i] else ""}>{html.escape(h)}</th>' for i, h in enumerate(headers))
+    trs = "".join(
+        f'<tr><th scope="row">{html.escape(r[0])}</th>'
+        + "".join(f'<td{" class=\"num\"" if num_cols[i] else ""} data-label="{html.escape(headers[i])}">{html.escape(c)}</td>' for i, c in enumerate(r[1:], 1)) + "</tr>"
+        for r in rows
+    )
+    payload = {"title": title, "receipt": receipt, "headers": list(headers), "rows": rows, "series": series}
+    safe_json = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+    pretty = html.escape(json.dumps({"title": title, "receipt": receipt, "headers": list(headers), "rows": rows[:20], "series": series}, indent=2, ensure_ascii=False))
+    wired_raw = receipt["wired_inputs"]
+    wired = ", ".join(str(x) for x in wired_raw) if isinstance(wired_raw, list) else str(wired_raw)
+    btns = "".join(
+        f'<button type="button" class="va-seg-btn{" is-active" if v == "plot" else ""}" data-qe-view="{v}" aria-pressed="{"true" if v == "plot" else "false"}" aria-controls="{card_id}-{sfx}">{lbl}</button>'
+        for v, sfx, lbl in (("plot", "chart", "Plot"), ("table", "table", "Table"), ("json", "json", "JSON"))
+    )
+    rec_items = "".join(
+        f'<div class="va-receipt-item"><dt>{dt}</dt><dd data-receipt-field="{fk}">{html.escape(dv)}</dd></div>'
+        for dt, fk, dv in (
+            ("Backend Producer", "producer", str(receipt["producer"])), ("Schema", "schema", str(receipt["schema"])),
+            ("Wired Inputs", "wired_inputs", wired), ("Freshness &amp; Sample Count", "freshness_count", fresh_cnt),
+        )
+    )
+    return (
+        f'<div class="va-card-actions"><div class="va-toolbar-joined va-chart-table-switch" role="group" aria-label="View format" data-qe-mode="plot">{btns}</div>'
+        '<div class="va-copy-group"><button type="button" class="va-action-btn" data-qe-copy="tsv">Copy data</button>'
+        '<button type="button" class="va-action-btn" data-qe-copy="ai">Copy for AI</button><span class="va-copy-status qe-copy-status" role="status" aria-live="polite"></span></div></div>'
+        f'<div class="va-card-chart-panel" id="{card_id}-chart">{plot_html}</div>'
+        f'<div class="va-card-table-panel" id="{card_id}-table" hidden="until-found"><div class="va-panel-body">'
+        f'<div class="va-table-top-bar"><span class="va-table-row-count" data-qe-row-count>{html.escape(row_lbl)}</span></div><p class="va-receipt-state" data-qe-state-msg hidden></p>'
+        f'<div class="va-table-wrap qe-table-wrap" tabindex="0" role="region" aria-label="{html.escape(title)} data table">'
+        f'<table class="booktabs qe-table"><caption class="qe-table-caption qe-caption-sr">{html.escape(title)}</caption><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table></div></div></div>'
+        f'<div class="va-card-json-panel" id="{card_id}-json" hidden="until-found"><div class="va-panel-body">'
+        f'<div class="va-table-top-bar"><span class="va-table-row-count" data-qe-row-count>{html.escape(row_lbl)}</span><button type="button" class="va-footer-link" data-qe-copy="json">Copy JSON</button></div>'
+        f'<dl class="va-connection-receipt" data-qe-receipt aria-label="Connection Receipt">{rec_items}</dl>'
+        f'<p class="va-receipt-state" data-qe-state-msg hidden></p><div class="va-json-pre qe-json-pre"><code class="va-json-code" data-qe-json-code>{pretty}</code></div></div></div>'
+        f'<script type="application/json" class="qe-export-payload">{safe_json}</script>'
+    )
+
+
 def build_v25_html() -> str:
     """Build View v25 Subsea Optical Cable & Bathymetric Repeater Corridor workbench."""
     kpis = (
@@ -136,45 +182,36 @@ def build_v25_html() -> str:
         ("Minimum OSNR Margin", "16.4 dB vs 15.0 dB FEC", "+1.4 dB net margin above SD-FEC limit", "warn"),
         ("Wet-Plant Line Feed", "1.12 A Constant Current", "Zero ground shunt fault detected across repeaters", "nominal"),
     )
-    kpi_html = "".join(
-        f'<div class="w2-kpi-tile" data-state="{st}"><span class="w2-kpi-lbl">{lbl}</span>'
-        f'<span class="w2-kpi-val">{val}</span><span class="w2-kpi-sub">{sub}</span></div>'
-        for lbl, val, sub, st in kpis
-    )
+    kpi_html = "".join(f'<div class="w2-kpi-tile" data-state="{st}"><span class="w2-kpi-lbl">{lbl}</span><span class="w2-kpi-val">{val}</span><span class="w2-kpi-sub">{sub}</span></div>' for lbl, val, sub, st in kpis)
     rows_html = "".join(
-        f'<tr class="w2-span-row" data-span-group="{grp}">'
-        f'<td data-label="Node / Span">{html.escape(name)}</td><td data-label="Dist." class="w2-num">{km} km</td>'
-        f'<td data-label="Depth" class="w2-num">{depth} m</td><td data-label="Pump Current" class="w2-num">{pump} mA</td>'
-        f'<td data-label="Span Loss" class="w2-num">{loss:.1f} dB</td><td data-label="OSNR" class="w2-num">{osnr:.1f} dB</td>'
-        f'<td data-label="Status"><span class="va-pill" data-variant="tag" data-state="{"warn" if st == "WARN" else "nominal"}">{st}</span></td></tr>'
+        f'<tr class="w2-span-row" data-span-group="{grp}"><td data-label="Node / Span">{html.escape(name)}</td><td data-label="Dist." class="w2-num">{km} km</td>'
+        f'<td data-label="Depth" class="w2-num">{depth} m</td><td data-label="Pump Current" class="w2-num">{pump} mA</td><td data-label="Span Loss" class="w2-num">{loss:.1f} dB</td>'
+        f'<td data-label="OSNR" class="w2-num">{osnr:.1f} dB</td><td data-label="Status"><span class="va-pill" data-variant="tag" data-state="{"warn" if st == "WARN" else "nominal"}">{st}</span></td></tr>'
         for name, km, depth, pump, loss, osnr, st, grp in _V25_STATIONS
     )
+    phases = "".join(f'<span class="va-phase-seg" data-state="{st}">{lbl}</span>' for st, lbl in (("nominal", "0–210 km · Shelf R1–R3"), ("nominal", "240–302 km · Branch BU-03"), ("warn", "362 km · Span S5 (+4.8 dB)"), ("nominal", "440–640 km · Deep R6–R8")))
+    leg = "".join(f'<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="{t}"></span>{lbl}</span>' for t, lbl in (("focal", "Channel OSNR (dB) &amp; Branch BU-03"), ("warn", "Span S5 Anchor Anomaly (362 km)"), ("danger", "15.0 dB SD-FEC Limit Floor")))
+    plot_html = (
+        f'<div class="va-phase-ribbon" role="region" aria-label="Subsea corridor segment phases">{phases}</div>'
+        '<div class="va-split-bar" role="region" aria-label="Span health split: 9 nominal, 1 faulted">'
+        '<span class="va-split-seg" data-state="nominal">9 Nominal Spans (90%)</span><span class="va-split-seg" data-state="warn">1 Faulted Span · S5 (10%)</span></div>'
+        f'<div class="w2-svg-box">{build_v25_bathymetry_svg()}</div><div class="w2-svg-box">{build_v25_osnr_svg()}</div>'
+        f'<div class="w2-legend-row" aria-label="Subsea corridor chart legend">{leg}</div>'
+        '<div class="va-table-wrap w2-table-wrap w2-table-mt"><table class="w2-table" aria-label="Repeater and span telemetry ledger">'
+        f'<thead><tr><th>Node / Span</th><th>Dist.</th><th>Depth</th><th>Pump Current</th><th>Span Loss</th><th>OSNR</th><th>Status</th></tr></thead><tbody>{rows_html}</tbody></table></div>'
+    )
+    qe_rows = [[n, f"{km} km", f"{d} m", f"{p} mA", f"{loss:.1f} dB", f"{osnr:.1f} dB", st] for n, km, d, p, loss, osnr, st, _g in _V25_STATIONS]
+    qe_series = [{"name": n, "km": km, "depth_m": d, "pump_ma": p, "loss_db": loss, "osnr_db": osnr, "status": st, "group": grp} for n, km, d, p, loss, osnr, st, grp in _V25_STATIONS]
+    qe_rec: dict[str, object] = {"producer": "/api/v9/subsea/bathymetry-spans", "schema": "urn:quiet-ui:schema:v9:bathymetry-spans", "wired_inputs": ["span_filter=all", "corridor_km=640", "fec_floor_db=15.0"], "freshness": "wet-plant telemetry live", "sample_count": 10}
+    qe_body = _qe_three_stop_body("v25-subsea-spans", "Subsea Bathymetry Corridor & Distance-Aligned OSNR Profile", plot_html, ("Node / Span", "Dist.", "Depth", "Pump Current", "Span Loss", "OSNR", "Status"), (False, True, True, True, True, True, False), qe_rows, qe_rec, qe_series, "N = 10 spans", "N = 10 spans · wet-plant telemetry live")
+    filters = "".join(f'<button type="button" class="w2-filter-btn" data-v25-span="{sk}" aria-pressed="{"true" if sk == "all" else "false"}">{sl}</button>' for sk, sl in (("all", "All Spans (10)"), ("shelf", "Shelf R1–R3"), ("branch", "Branch BU-03"), ("fault", "Fault Span S5"), ("deep", "Deep R6–R8")))
     return (
-        '<div class="w2-stack" data-v25-scope="studio">'
-        f'<div class="w2-kpi-grid">{kpi_html}</div>'
-        '<section class="w2-card" aria-labelledby="v25-corr-title">'
-        '<div class="w2-card-hdr"><div>'
+        f'<div class="w2-stack" data-v25-scope="studio"><div class="w2-kpi-grid">{kpi_html}</div>'
+        '<figure class="va-figure-card qe-figure w2-card" id="v25-waterfall-card" data-qe-card="v25-subsea-spans" aria-labelledby="v25-corr-title"><div class="w2-card-hdr"><div>'
         '<h2 id="v25-corr-title" class="w2-card-title">Subsea Bathymetry Corridor &amp; Distance-Aligned OSNR Profile</h2>'
         '<p class="w2-card-sub">Synchronized 0–640 km wet-plant geometry locking seabed depth, Branch BU-03, and Span S5 OSNR margin.</p>'
         '</div><span class="va-pill" data-variant="status" data-state="warn" data-v25-pill>SPAN S5 ALERT (+4.8 dB)</span></div>'
-        '<div class="w2-toolbar" role="region" aria-label="Corridor span highlight filters">'
-        '<div class="w2-btn-group">'
-        '<button type="button" class="w2-filter-btn" data-v25-span="all" aria-pressed="true">All Spans (10)</button>'
-        '<button type="button" class="w2-filter-btn" data-v25-span="shelf" aria-pressed="false">Shelf R1–R3</button>'
-        '<button type="button" class="w2-filter-btn" data-v25-span="branch" aria-pressed="false">Branch BU-03</button>'
-        '<button type="button" class="w2-filter-btn" data-v25-span="fault" aria-pressed="false">Fault Span S5</button>'
-        '<button type="button" class="w2-filter-btn" data-v25-span="deep" aria-pressed="false">Deep R6–R8</button>'
-        '</div></div>'
-        f'<div class="w2-svg-box">{build_v25_bathymetry_svg()}</div>'
-        f'<div class="w2-svg-box">{build_v25_osnr_svg()}</div>'
-        '<div class="w2-legend-row" aria-label="Subsea corridor chart legend">'
-        '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="focal"></span>Channel OSNR (dB) &amp; Branch BU-03</span>'
-        '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="warn"></span>Span S5 Anchor Anomaly (362 km)</span>'
-        '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="danger"></span>15.0 dB SD-FEC Limit Floor</span>'
-        '</div>'
-        '<div class="va-table-wrap w2-table-wrap w2-table-mt"><table class="w2-table" aria-label="Repeater and span telemetry ledger">'
-        '<thead><tr><th>Node / Span</th><th>Dist.</th><th>Depth</th><th>Pump Current</th><th>Span Loss</th><th>OSNR</th><th>Status</th></tr></thead>'
-        f'<tbody>{rows_html}</tbody></table></div></section></div>'
+        f'<div class="w2-toolbar" role="region" aria-label="Corridor span highlight filters"><div class="w2-btn-group">{filters}</div></div>{qe_body}</figure></div>'
     )
 
 
@@ -314,41 +351,59 @@ def build_v26_html() -> str:
     """Build View v26 Constrained Trade-Space & Capital Runway Calculator."""
     model = compute_v26_model(25, 60, 24)
     cb_txt = f"Month {model['crossover']}" if model["crossover"] is not None else "No crossover"
-    return (
-        '<div class="w2-stack" data-v26-scope="studio" data-v26-root>'
-        '<div class="w2-kpi-grid">'
-        '<div class="w2-kpi-tile" data-state="nominal" data-v26-kpi-tile="winner"><span class="w2-kpi-lbl">Recommended Trajectory</span>'
-        f'<span class="w2-kpi-val" data-v26-kpi="winner">{model["winner"]}</span><span class="w2-kpi-sub" data-v26-kpi="savings">Saves ${model["savings"]:.2f}M vs PayGo</span></div>'
-        '<div class="w2-kpi-tile" data-state="nominal"><span class="w2-kpi-lbl">Break-Even Crossover</span>'
-        f'<span class="w2-kpi-val" data-v26-kpi="crossover">{cb_txt}</span><span class="w2-kpi-sub" data-v26-kpi="cross_sub">Option B crosses below Option A</span></div>'
-        '<div class="w2-kpi-tile" data-state="nominal" data-v26-kpi-tile="total"><span class="w2-kpi-lbl">36-Month Total Spend</span>'
-        f'<span class="w2-kpi-val" data-v26-kpi="total_b">${model["total_b"]:.2f}M</span><span class="w2-kpi-sub" data-v26-kpi="total_sub">vs $5.20M budget ceiling</span></div>'
-        '<div class="w2-kpi-tile" data-state="warn" data-v26-kpi-tile="runway"><span class="w2-kpi-lbl">Cash Runway Gate</span>'
-        f'<span class="w2-kpi-val" data-v26-kpi="runway_b">{model["runway_b"]} mo</span><span class="w2-kpi-sub" data-v26-kpi="runway_note">Option C {model["runway_c"]} mo vs 24 mo floor</span></div>'
-        '</div>'
-        '<section class="w2-card" aria-labelledby="v26-calc-title">'
-        '<div class="w2-card-hdr"><div>'
-        '<h2 id="v26-calc-title" class="w2-card-title">36-Month Infrastructure Trade-Space &amp; Break-Even Calculator</h2>'
-        '<p class="w2-card-sub">Adjust workload growth, commit coverage, and runway floor constraints to update 36-month capital curves.</p>'
-        f'</div><span class="va-pill" data-variant="status" data-state="{model["rec_state"]}" data-v26-rec-badge>RECOMMENDED: {str(model["winner"]).upper()}</span></div>'
-        '<div class="w2-sliders-grid" role="region" aria-label="Trade-space model parameters">'
-        '<div class="w2-slider-field"><label class="w2-slider-hdr" for="v26-growth"><span>Annual Workload Growth</span>'
-        '<span class="w2-slider-val" data-v26-out="growth">25%</span></label>'
-        '<input type="range" id="v26-growth" class="w2-slider" data-v26-input="growth" min="10" max="50" step="5" value="25"/></div>'
-        '<div class="w2-slider-field"><label class="w2-slider-hdr" for="v26-commit"><span>Reserved Commit Coverage</span>'
-        '<span class="w2-slider-val" data-v26-out="commit">60%</span></label>'
-        '<input type="range" id="v26-commit" class="w2-slider" data-v26-input="commit" min="20" max="80" step="5" value="60"/></div>'
-        '<div class="w2-slider-field"><label class="w2-slider-hdr" for="v26-runway"><span>Minimum Cash Runway Floor</span>'
-        '<span class="w2-slider-val" data-v26-out="runway">24 mo</span></label>'
-        '<input type="range" id="v26-runway" class="w2-slider" data-v26-input="runway" min="18" max="36" step="3" value="24"/></div>'
-        '</div>'
+    pa, pb, pc = model["pts_a"], model["pts_b"], model["pts_c"]  # type: ignore[assignment]
+    q_rows = [[f"Mo {m}", f"${pa[m]:.2f}M", f"${pb[m]:.2f}M", f"${pc[m]:.2f}M", f"${5.20 - pb[m]:+.2f}M"] for m in range(0, 37, 3)]
+    q_series = [{"name": "Option A PayGo", "pts": pa}, {"name": "Option B Hybrid", "pts": pb}, {"name": "Option C Colo", "pts": pc}]
+    plot_html = (
         f'<div class="w2-svg-box">{_v26_chart_svg(model)}</div>'
         '<div class="w2-legend-row" aria-label="Cumulative spend legend">'
         '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="focal"></span>Option B: Hybrid 3-Yr Commit + Burst</span>'
         '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="muted"></span>Option A: Elastic Cloud Pay-As-You-Go</span>'
         '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="warn"></span>Option C: Dedicated Colocation CapEx</span>'
-        '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="danger"></span>Budget Ceiling ($5.20M)</span>'
-        '</div>'
+        '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="danger"></span>Budget Ceiling ($5.20M)</span></div>'
+    )
+    qe_rec: dict[str, object] = {
+        "producer": "/api/v9/capacity/trade-space", "schema": "urn:quiet-ui:schema:v9:trade-space",
+        "wired_inputs": ["growth=25%", "commit=60%", "runway_floor=24 mo"], "freshness": "live sensitivity model", "sample_count": len(q_rows),
+    }
+    qe_body = _qe_three_stop_body(
+        "v26-trade-space", "36-Month Cumulative Spend Trade-Space Curves", plot_html,
+        ("Checkpoint", "Option A PayGo", "Option B Hybrid", "Option C Colo", "Cap Headroom (B)"),
+        (False, True, True, True, True), q_rows, qe_rec, q_series,
+        "N = 36 months (13 quarterly checkpoints)", f"36-mo horizon · live model · N = {len(q_rows)}",
+    )
+    kpis = (
+        ("Recommended Trajectory", "winner", "summary.winner", f"{model['winner']}", "savings", f"Saves ${model['savings']:.2f}M vs PayGo", "nominal", ' data-v26-kpi-tile="winner"'),
+        ("Break-Even Crossover", "crossover", "summary.crossover_month", cb_txt, "cross_sub", "Option B crosses below Option A", "nominal", ""),
+        ("36-Month Total Spend", "total_b", "summary.total_b_musd", f"${model['total_b']:.2f}M", "total_sub", "vs $5.20M budget ceiling", "nominal", ' data-v26-kpi-tile="total"'),
+        ("Cash Runway Gate", "runway_b", "summary.runway_b_mo", f"{model['runway_b']} mo", "runway_note", f"Option C {model['runway_c']} mo vs 24 mo floor", "warn", ' data-v26-kpi-tile="runway"'),
+    )
+    kpi_html = "".join(
+        f'<div class="w2-kpi-tile" data-state="{st}"{t_attr}><span class="w2-kpi-lbl">{lbl}</span>'
+        f'<output class="w2-kpi-val" data-v26-kpi="{kk}" data-field-path="{fp}">{val}</output>'
+        f'<span class="w2-kpi-sub" data-v26-kpi="{sk}">{sub}</span></div>'
+        for lbl, kk, fp, val, sk, sub, st, t_attr in kpis
+    )
+    sliders = "".join(
+        f'<div class="w2-slider-field"><label class="w2-slider-hdr" for="v26-{sid}"><span>{lbl}</span>'
+        f'<span class="w2-slider-val" data-v26-out="{sid}">{val}{unit}</span></label>'
+        f'<input type="range" id="v26-{sid}" class="w2-slider" data-v26-input="{sid}" min="{mn}" max="{mx}" step="{stp}" value="{val}"/></div>'
+        for sid, lbl, val, mn, mx, stp, unit in (
+            ("growth", "Annual Workload Growth", 25, 10, 50, 5, "%"),
+            ("commit", "Reserved Commit Coverage", 60, 20, 80, 5, "%"),
+            ("runway", "Minimum Cash Runway Floor", 24, 18, 36, 3, " mo"),
+        )
+    )
+    return (
+        '<div class="w2-stack" data-v26-scope="studio" data-v26-root>'
+        '<form class="va-schema-form" data-schema="urn:quiet-ui:schema:v9:trade-space" data-producer="/api/v9/capacity/trade-space">'
+        f'<div class="w2-kpi-grid">{kpi_html}</div></form>'
+        '<section class="w2-card" aria-labelledby="v26-calc-title"><div class="w2-card-hdr"><div>'
+        '<h2 id="v26-calc-title" class="w2-card-title">36-Month Infrastructure Trade-Space &amp; Break-Even Calculator</h2>'
+        '<p class="w2-card-sub">Adjust workload growth, commit coverage, and runway floor constraints to update 36-month capital curves.</p>'
+        f'</div><span class="va-pill" data-variant="status" data-state="{model["rec_state"]}" data-v26-rec-badge>RECOMMENDED: {str(model["winner"]).upper()}</span></div>'
+        f'<div class="w2-sliders-grid" role="region" aria-label="Trade-space model parameters">{sliders}</div>'
+        f'<figure class="va-figure-card qe-figure va-qe-card" id="v26-trade-space-fig" data-qe-card="v26-trade-space">{qe_body}</figure>'
         '<div class="va-table-wrap w2-table-wrap"><table class="w2-table" aria-label="10-row trade-space comparison matrix">'
         '<thead><tr><th>Evaluation Criterion</th><th>Option A · PayGo</th><th>Option B · Hybrid Commit</th><th>Option C · Colocation</th></tr></thead>'
         f'<tbody data-v26-tbody>{build_v26_matrix_rows(model)}</tbody></table></div></section></div>'

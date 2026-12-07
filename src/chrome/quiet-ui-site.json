@@ -3,7 +3,7 @@
   "project": {
     "slug": "quiet-ui-skills",
     "title": "Quiet User Interface Skills",
-    "version": "9.8.0",
+    "version": "9.9.0",
     "updated_at": "2026-11-27",
     "repo_url": "https://github.com/FrankXLT/quiet-ui-skills",
     "site_url": "https://projects.oaworkbench.org/quiet-ui-skills/",
@@ -15,7 +15,7 @@
     "hub_url": "https://projects.oaworkbench.org/",
     "projects": [
       { "slug": "agy-nexus-mcp", "title": "Antigravity Nexus", "tagline": "Steer Antigravity IDE, track quota %, and route helper models", "url": "https://projects.oaworkbench.org/agy-nexus-mcp/", "current": false },
-      { "slug": "quiet-ui-skills", "title": "Quiet User Interface Skills", "tagline": "Design system, calibrated charts, and OAW project-site shell", "url": "./index.html", "badge": "v9.8.0", "current": true },
+      { "slug": "quiet-ui-skills", "title": "Quiet User Interface Skills", "tagline": "Design system, calibrated charts, and OAW project-site shell", "url": "./index.html", "badge": "v9.9.0", "current": true },
       { "slug": "mcp-adv-netutils", "title": "Advanced Network Utilities", "tagline": "Network checks, Saved Destinations & 30d monitor", "url": "https://projects.oaworkbench.org/mcp-adv-netutils/", "current": false }
     ],
     "pillars": [
@@ -36,9 +36,9 @@
     "docs": { "href": "docs/index.html", "label": "Docs" }
   },
   "overview": {
-    "kicker": "Open Agentic Workbench · Version 9.8.0",
+    "kicker": "Open Agentic Workbench · Version 9.9.0",
     "headline": "Calm, Readable Interfaces and Honest Charts — Built Automatically",
-    "summary": "Quiet User Interface Skills gives developers and AI coding agents a zero-dependency design system, calibrated SVG chart and diagram compilers, clear everyday framing, and automated layout checks.",
+    "summary": "Quiet User Interface Skills gives developers and AI coding agents a zero-dependency design system, schema-bound read-only form controllers, calibrated 3-stop Plot | Table | JSON charts with Connection Receipts, clear everyday framing, and WF-11 3-pass wiring audits.",
     "command_pills": [
       { "slug": "quiet-ui", "href": "#pillar-quiet-ui" },
       { "slug": "quiet-evidence", "href": "#pillar-quiet-evidence" },
@@ -47,7 +47,7 @@
     "quickstart_steps": [
       { "icon": "terminal", "title": "1 — Install Once", "body": "Clone the repository or pull individual skills into Antigravity, Claude Code, Cursor, or Codex." },
       { "icon": "desktop", "title": "2 — Try Live Examples", "body": "Browse 26 interactive workspaces and 53 calibrated building blocks across all 4 color themes." },
-      { "icon": "layers", "title": "3 — Audit Automatically", "body": "Run offline HTML and Chrome layout checks to catch clipped text, low contrast, or color drift." }
+      { "icon": "layers", "title": "3 — Audit Automatically", "body": "Run WF-11 3-pass wiring audits alongside offline HTML and Chrome layout checks to catch dead controls, clipped text, low contrast, or color drift." }
     ],
     "primary_cta": { "label": "Open Interactive Demo", "href": "demo/index.html" },
     "secondary_cta": { "label": "Read Plain-Language Docs", "href": "docs/index.html" },
@@ -67,7 +67,7 @@
         "id": "pillar-quiet-ui",
         "eyebrow": "Pillar 1 · quiet-ui",
         "title": "Calm Layouts & Automatic Quality Checks",
-        "body": "Ship clean pages across phones, tablets, desktops, and printouts in 4 readable themes with accessible forms, helpful empty states, and automated layout checks before merge.",
+        "body": "Ship clean pages across phones, tablets, desktops, and printouts in 4 readable themes with accessible Schema-Bound Read-Only Form Controllers, helpful empty states, and WF-11 3-pass wiring audits before merge.",
         "href": "docs/index.html#doc-three-pillars",
         "cta_label": "Explore UI Mediums"
       },
@@ -75,7 +75,7 @@
         "id": "pillar-quiet-evidence",
         "eyebrow": "Pillar 2 · quiet-evidence",
         "title": "Calibrated Charts & System Diagrams",
-        "body": "Compile clean 1-2-5 scaled plots, waveforms, bitfields, and system diagrams from structured JSON with zero runtime dependencies and visible gaps when readings are missing.",
+        "body": "Compile clean 1-2-5 scaled plots, waveforms, bitfields, and system diagrams from structured JSON with 3-stop Plot | Table | JSON switching, Connection Receipts, zero runtime dependencies, and visible gaps when readings are missing.",
         "href": "docs/index.html#doc-evidence-and-auditor",
         "cta_label": "View Chart Specs"
       },
@@ -208,7 +208,7 @@
     "image_path": "assets/quiet-ui-social.png",
     "width": 1280,
     "height": 640,
-    "eyebrow": "QUIET UI SKILLS v9.8 · OPEN AGENTIC WORKBENCH",
+    "eyebrow": "QUIET UI SKILLS v9.9 · OPEN AGENTIC WORKBENCH",
     "title": "Calm Interfaces, Exact Charts & Plain-Language Docs",
     "subtitle": "Zero-dependency 4-theme design system, 53 calibrated components, and reusable 3-route OAW project site shell.",
     "pills": ["4 Themes", "26 Views", "53 Specimens", "3-Route OAW Shell"],

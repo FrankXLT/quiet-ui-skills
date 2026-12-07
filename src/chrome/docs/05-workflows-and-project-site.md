@@ -1,12 +1,12 @@
 # Workflows & Reusable Project-Site Shell
 
-Quiet UI turns common interface, reporting, and documentation tasks into ten repeatable workflows (`WF-01` through `WF-10`). Each workflow pairs plain-language goals with built-in layout, chart, and verification rules, and `WF-10` packages the reusable **Open Agentic Workbench (OAW) Project-Site Shell** so any repository can publish an overview, optional interactive demo, and searchable docs site from one JSON manifest.
+Quiet UI turns common interface, reporting, and documentation tasks into eleven repeatable workflows (`WF-01` through `WF-11`). Each workflow pairs plain-language goals with built-in layout, chart, and verification rules, and `WF-10` packages the reusable **Open Agentic Workbench (OAW) Project-Site Shell** so any repository can publish an overview, optional interactive demo, and searchable docs site from one JSON manifest.
 
 ---
 
-## The 10 Quiet UI Workflows in Plain English
+## The 11 Quiet UI Workflows in Plain English
 
-Whether you are building a brand-new dashboard, cleaning up a legacy console, or publishing documentation for an open-source tool, start by matching your task to one of these ten workflows:
+Whether you are building a brand-new dashboard, cleaning up a legacy console, or publishing documentation for an open-source tool, start by matching your task to one of these eleven workflows:
 
 | Workflow | Real-World Task | What Quiet UI Enforces |
 | :--- | :--- | :--- |
@@ -17,9 +17,10 @@ Whether you are building a brand-new dashboard, cleaning up a legacy console, or
 | **`WF-05`** | **Clean-room schematics & starters** | Compiles sequence, fault-tree, P&ID, pipeline, and interface diagrams from JSON specs (`compile_evidence.py`), paired with MIT starter kits. |
 | **`WF-06`** | **Teaching labs & student reports** | Uses concept-before-symbol pacing, linked equation colors, and structured lab reporting (claim, apparatus, repeatability bounds, and error critique). |
 | **`WF-07`** | **Brownfield legacy upgrades** | Saves `.quiet-ui.md` project rules, tracks feature parity and retired selectors, isolates old CSS inside `layer(legacy)`, and strips style drift after launch. |
-| **`WF-08`** | **Public data briefs vs. explorers** | Commits each page cleanly to either a focused reading brief (`N0`) or a full-width explorer with `Chart \| Table`, `Copy data`, and `Copy for AI`. |
+| **`WF-08`** | **Public data briefs vs. explorers** | Commits each page cleanly to either a focused reading brief (`N0`) or a full-width explorer with `Plot \| Table \| JSON`, Connection Receipts, `Copy data`, and `Copy for AI`. |
 | **`WF-09`** | **4-phase alarm lifecycles** | Separates calm monitoring from critical alerts: quiet baseline, approaching-limit warning, focused unacknowledged alert takeover, and latched diagnostics. |
 | **`WF-10`** | **Reusable OAW project sites** | Compiles a static 3-route project portal (`Overview`, optional `Demo`, and searchable `Docs`), `search-index.json`, and `1280x640` social cards from one `oaw-site.json` file. |
+| **`WF-11`** | **Three-pass wiring & provenance gates** | Validates handler wiring, schema-bound `.va-schema-form` / `<output>` contracts, Plot/Table/JSON reconciliation, desktop table fit, and non-modal sheets across `390px` / `900px` / `1440px`. |
 
 > [!TIP]
 > You do not need to memorize workflow codes. Describe the task in plain English—such as "upgrade a legacy console without losing exports" (`WF-07`) or "publish docs with a live demo tab" (`WF-10`)—and follow the matching checklist.

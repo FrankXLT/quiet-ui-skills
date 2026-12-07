@@ -2364,93 +2364,102 @@
     syncScheduled = true;
     safeRaf(syncScrollCues);
   }
-
   const safeRaf = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 0));
-
+  const normalizeMode = (m) => (m === 'table' || m === 'json' ? m : 'plot');
+  function buildJsonSlice(p) {
+    const o = p && typeof p === 'object' ? p : {};
+    return { title: o.title || '', receipt: o.receipt || {}, headers: Array.isArray(o.headers) ? o.headers : [], rows: Array.isArray(o.rows) ? o.rows.slice(0, 20) : [], series: Array.isArray(o.series) ? o.series : [] };
+  }
   function setCardMode(card, mode) {
+    if (!card) return;
+    const nextMode = normalizeMode(mode);
     const chartPanel = card.querySelector('.va-card-chart-panel');
     const tablePanel = card.querySelector('.va-card-table-panel');
-    const btnChart = card.querySelector('[data-qe-view="chart"]');
-    const btnTable = card.querySelector('[data-qe-view="table"]');
+    const jsonPanel = card.querySelector('.va-card-json-panel');
+    if (!chartPanel || (!tablePanel && !jsonPanel) || (nextMode === 'table' && !tablePanel) || (nextMode === 'json' && !jsonPanel)) return;
+    const isPlot = nextMode === 'plot';
+    chartPanel.hidden = !isPlot;
+    if (tablePanel) (nextMode === 'table' ? tablePanel.removeAttribute('hidden') : tablePanel.setAttribute('hidden', 'until-found'));
+    if (jsonPanel) (nextMode === 'json' ? jsonPanel.removeAttribute('hidden') : jsonPanel.setAttribute('hidden', 'until-found'));
+    const switcher = card.querySelector('.va-chart-table-switch');
+    if (switcher) switcher.setAttribute('data-qe-mode', nextMode);
+    card.querySelectorAll('[data-qe-view]').forEach((btn) => {
+      const active = normalizeMode(btn.getAttribute('data-qe-view')) === nextMode;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('is-active', active);
+    });
     const edToggle = card.querySelector('[data-qe-editorial-toggle]');
-    if (!chartPanel || !tablePanel) return;
-    const showTable = mode === 'table';
-    chartPanel.hidden = showTable;
-    if (showTable) {
-      tablePanel.removeAttribute('hidden');
-    } else {
-      tablePanel.setAttribute('hidden', 'until-found');
-    }
-    if (btnChart) {
-      btnChart.setAttribute('aria-pressed', showTable ? 'false' : 'true');
-      btnChart.classList.toggle('is-active', !showTable);
-    }
-    if (btnTable) {
-      btnTable.setAttribute('aria-pressed', showTable ? 'true' : 'false');
-      btnTable.classList.toggle('is-active', showTable);
-    }
     if (edToggle) {
-      edToggle.textContent = showTable ? 'Show chart' : 'Show data table';
-      const targetId = showTable ? chartPanel.id : tablePanel.id;
-      if (targetId) edToggle.setAttribute('aria-controls', targetId);
+      const on = nextMode === 'table';
+      edToggle.textContent = on ? 'Show plot' : 'Show data table';
+      const tid = on ? chartPanel.id : (tablePanel ? tablePanel.id : '');
+      if (tid) edToggle.setAttribute('aria-controls', tid);
     }
-    if (!showTable && window.QuietEChartsAdapter && typeof window.QuietEChartsAdapter.refresh === 'function') {
+    const edJson = card.querySelector('[data-qe-editorial-json]');
+    if (edJson) {
+      const on = nextMode === 'json';
+      edJson.textContent = on ? 'Show plot' : 'Inspect JSON';
+      const jid = on ? chartPanel.id : (jsonPanel ? jsonPanel.id : '');
+      if (jid) edJson.setAttribute('aria-controls', jid);
+    }
+    if (isPlot && window.QuietEChartsAdapter && typeof window.QuietEChartsAdapter.refresh === 'function') {
       safeRaf(() => window.QuietEChartsAdapter.refresh(card.ownerDocument || document));
     }
     scheduleSyncScrollCues();
   }
 
   function readPayload(card) {
-    const el = card.querySelector('script.qe-export-payload');
+    const el = card && card.querySelector ? card.querySelector('script.qe-export-payload') : null;
     if (!el) return null;
     try { return JSON.parse(el.textContent || '{}'); } catch (_err) { return null; }
   }
 
   document.addEventListener('beforematch', (e) => {
-    const panel = e.target && e.target.closest ? e.target.closest('.va-card-table-panel') : null;
+    const panel = e.target && e.target.closest ? e.target.closest('.va-card-table-panel, .va-card-json-panel') : null;
     if (!panel) return;
-    const card = panel.closest('.qe-figure, .va-figure-card');
-    if (card) setCardMode(card, 'table');
+    const card = panel.closest('.va-figure-card, .qe-figure, .va-qe-card');
+    if (card) setCardMode(card, panel.classList.contains('va-card-json-panel') ? 'json' : 'table');
   });
 
   document.addEventListener('click', (e) => {
     if (!e.target || typeof e.target.closest !== 'function') return;
     const viewBtn = e.target.closest('[data-qe-view]');
     if (viewBtn) {
-      const card = viewBtn.closest('.qe-figure, .va-figure-card');
+      const card = viewBtn.closest('.va-figure-card, .qe-figure, .va-qe-card');
       if (card) setCardMode(card, viewBtn.getAttribute('data-qe-view'));
       return;
     }
 
-    const edBtn = e.target.closest('[data-qe-editorial-toggle], [data-qe-editorial-return]');
+    const edBtn = e.target.closest('[data-qe-editorial-toggle], [data-qe-editorial-json], [data-qe-editorial-return]');
     if (edBtn) {
-      const card = edBtn.closest('.qe-figure, .va-figure-card');
+      const card = edBtn.closest('.va-figure-card, .qe-figure, .va-qe-card');
       if (!card) return;
       if (edBtn.hasAttribute('data-qe-editorial-return')) {
-        setCardMode(card, 'chart');
-        const mainToggle = card.querySelector('[data-qe-editorial-toggle]');
+        const fromJson = Boolean(edBtn.closest('.va-card-json-panel'));
+        setCardMode(card, 'plot');
+        const mainToggle = card.querySelector(fromJson ? '[data-qe-editorial-json]' : '[data-qe-editorial-toggle]');
         if (mainToggle && mainToggle.focus) mainToggle.focus();
+      } else if (edBtn.hasAttribute('data-qe-editorial-json')) {
+        const jp = card.querySelector('.va-card-json-panel');
+        setCardMode(card, (jp && !jp.hasAttribute('hidden')) ? 'plot' : 'json');
       } else {
-        const tblPanel = card.querySelector('.va-card-table-panel');
-        const isTableOpen = Boolean(tblPanel && !tblPanel.hasAttribute('hidden'));
-        setCardMode(card, isTableOpen ? 'chart' : 'table');
+        const tp = card.querySelector('.va-card-table-panel');
+        setCardMode(card, (tp && !tp.hasAttribute('hidden')) ? 'plot' : 'table');
       }
       return;
     }
 
     const copyBtn = e.target.closest('[data-qe-copy]');
     if (copyBtn) {
-      const card = copyBtn.closest('.qe-figure, .va-figure-card');
-      if (!card) return;
-      const payload = readPayload(card);
+      const card = copyBtn.closest('.va-figure-card, .qe-figure, .va-qe-card');
+      const payload = card ? readPayload(card) : null;
       if (!payload) return;
       const kind = copyBtn.getAttribute('data-qe-copy');
-      const text = kind === 'ai' ? (payload.markdown || payload.tsv || '') : (payload.tsv || '');
+      const text = kind === 'ai' ? (payload.markdown || payload.tsv || '')
+        : (kind === 'json' ? JSON.stringify(buildJsonSlice(payload), null, 2).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') : (payload.tsv || ''));
       if (!text) return;
-      writeClipboard(text).then(
-        () => announceStatus(card, kind === 'ai' ? 'Copied for AI' : 'Copied data', false, copyBtn),
-        () => announceStatus(card, 'Copy failed', true, copyBtn),
-      );
+      const okMsg = kind === 'ai' ? 'Copied for AI' : (kind === 'json' ? 'Copied JSON' : 'Copied data');
+      writeClipboard(text).then(() => announceStatus(card, okMsg, false, copyBtn), () => announceStatus(card, 'Copy failed', true, copyBtn));
       return;
     }
 
@@ -2471,6 +2480,10 @@
     const sel = e.target && e.target.closest ? e.target.closest('[data-v22-scope-select]') : null;
     if (!sel) return;
     applyBriefScope(sel.closest('.va-question-brief'), sel.value);
+  });
+
+  document.addEventListener('submit', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.va-schema-form')) e.preventDefault();
   });
 
   document.addEventListener('keydown', (e) => {
@@ -2496,21 +2509,36 @@
     }
   }
 
+  function syncEditorialScopeReceipt(card, scopeText) {
+    if (!card || !scopeText) return;
+    const scopeStr = String(scopeText);
+    card.querySelectorAll('[data-receipt-field="wired_inputs"]').forEach((el) => { el.textContent = scopeStr; });
+    const payloadEl = card.querySelector('script.qe-export-payload');
+    const payload = readPayload(card);
+    if (!payload || !payloadEl) return;
+    const prevRec = payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : {};
+    payload.receipt = Object.assign({}, prevRec, { wired_inputs: [scopeStr], active_scope: scopeStr });
+    payloadEl.textContent = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+    const jsonText = JSON.stringify(buildJsonSlice(payload), null, 2);
+    card.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+  }
+
   function activateHexTile(tile) {
-    const stage = tile.closest('.va-figure-card, .qe-figure, .va-hex-stage') || tile.parentElement;
+    const stage = tile.closest('.va-figure-card, .qe-figure, .va-qe-card, .va-hex-stage') || tile.parentElement;
     if (!stage) return;
     stage.querySelectorAll('.va-hex-tile.is-selected').forEach((n) => n.classList.remove('is-selected'));
     tile.classList.add('is-selected');
     updateHexRing(tile.closest('svg'), tile);
-    const card = tile.closest('.va-figure-card, .qe-figure') || stage.parentElement;
+    const card = tile.closest('.va-figure-card, .qe-figure, .va-qe-card') || stage.parentElement;
+    const nm = tile.getAttribute('data-state-name') || '';
+    const ab = tile.getAttribute('data-state') || '';
     const ro = card ? card.querySelector('.va-hex-readout') : null;
     if (ro) {
-      const nm = tile.getAttribute('data-state-name') || '';
-      const ab = tile.getAttribute('data-state') || '';
       const fv = tile.getAttribute('data-full-value') || tile.getAttribute('data-value') || '';
       const note = tile.getAttribute('data-note') || '';
       ro.textContent = `${nm} (${ab}): ${fv}${note ? ' · ' + note : ''}`;
     }
+    syncEditorialScopeReceipt(card, ab ? `state=${ab}${nm ? ` (${nm})` : ''}` : nm);
   }
 
   function applyBriefScope(root, scope) {
@@ -2545,6 +2573,8 @@
       if (numEl) numEl.textContent = s.num || '';
       if (descEl) descEl.textContent = s.desc || '';
     });
+    const card = root.querySelector('[data-qe-card="v22-reading-hex-map"], .va-figure-card, .qe-figure, .va-qe-card') || root.closest('.va-figure-card, .qe-figure, .va-qe-card');
+    syncEditorialScopeReceipt(card, `scope=${scope}`);
     if (d.focus_state) {
       const tile = Array.from(root.querySelectorAll('.va-hex-tile')).find((el) => el.getAttribute('data-state') === d.focus_state);
       if (tile) activateHexTile(tile);
@@ -2570,6 +2600,116 @@
     }
   }
 
+  const NUM_CELL_RE = /^[+\-\u2212±$]?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:%|pp|B|M|k|bps|V|s|ms|kW))?$/;
+
+  function isNumericCol(rows, ci) {
+    if (ci === 0) return false;
+    let seen = false;
+    for (let i = 0; i < rows.length; i += 1) {
+      const txt = String(rows[i][ci] ?? '').trim();
+      if (!txt || txt === '—') continue;
+      if (!NUM_CELL_RE.test(txt)) return false;
+      seen = true;
+    }
+    return seen;
+  }
+
+  function buildExportStrings(title, subtitle, note, source, headers, rows) {
+    const tsvCell = (v) => String(v).replace(/[\t\r\n]/g, ' ');
+    const mdCell = (v) => String(v).replace(/\|/g, '/').replace(/[\r\n]/g, ' ');
+    const tsv = [headers.map(tsvCell).join('\t'), ...rows.map((r) => r.map(tsvCell).join('\t'))].join('\n');
+    const md = [`### ${title}`];
+    if (subtitle) md.push(`_${subtitle}_`);
+    if (headers.length && rows.length) {
+      md.push('', `| ${headers.map(mdCell).join(' | ')} |`, `| ${headers.map(() => '---').join(' | ')} |`, ...rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`));
+    }
+    if (note) md.push(`\n**Note:** ${note}`);
+    if (source) md.push(`**Source:** ${source}`);
+    return { tsv, markdown: md.join('\n') };
+  }
+
+  function rebuildCardTable(cardEl, headers, rows, title) {
+    const table = cardEl.querySelector('.va-card-table-panel table.qe-table, table.qe-table');
+    if (!table) return;
+    const cap = table.querySelector('caption');
+    if (cap && title) cap.textContent = title;
+    const numCols = headers.map((_, ci) => isNumericCol(rows, ci));
+    const thead = table.querySelector('thead') || table.appendChild(document.createElement('thead'));
+    const tbody = table.querySelector('tbody') || table.appendChild(document.createElement('tbody'));
+    const hRow = document.createElement('tr');
+    headers.forEach((h, ci) => {
+      const th = document.createElement('th');
+      th.setAttribute('scope', 'col');
+      if (numCols[ci]) th.className = 'num';
+      th.textContent = h;
+      hRow.appendChild(th);
+    });
+    thead.replaceChildren(hRow);
+    tbody.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr');
+      r.forEach((c, ci) => {
+        const cell = document.createElement(ci === 0 ? 'th' : 'td');
+        if (ci === 0) cell.setAttribute('scope', 'row');
+        else { if (numCols[ci]) cell.className = 'num'; if (headers[ci] !== undefined) cell.setAttribute('data-label', headers[ci]); }
+        cell.textContent = c;
+        tr.appendChild(cell);
+      });
+      return tr;
+    }));
+  }
+
+  function updateCardBacking(cardEl, next) {
+    if (!cardEl || !next || typeof next !== 'object') return null;
+    const prev = readPayload(cardEl) || {};
+    const headers = Array.isArray(next.headers) ? next.headers.map((h) => String(h ?? '')) : (Array.isArray(prev.headers) ? prev.headers : []);
+    const rows = Array.isArray(next.rows)
+      ? next.rows.map((r) => (Array.isArray(r) ? r.map((c) => (c === null || c === undefined || c === '' ? '—' : String(c))) : []))
+      : (Array.isArray(prev.rows) ? prev.rows : []);
+    const title = String((next.title !== undefined ? next.title : prev.title) || 'Quiet Evidence Figure');
+    const subtitle = String((next.subtitle !== undefined ? next.subtitle : prev.subtitle) || '');
+    const note = String((next.note !== undefined ? next.note : prev.note) || '');
+    const source = String((next.source !== undefined ? next.source : prev.source) || '');
+    const series = next.series !== undefined ? next.series : (prev.series !== undefined ? prev.series : []);
+    const pRec = prev.receipt && typeof prev.receipt === 'object' ? prev.receipt : {};
+    const nRec = next.receipt && typeof next.receipt === 'object' ? next.receipt : {};
+    const wiredRaw = nRec.wired_inputs !== undefined ? nRec.wired_inputs : pRec.wired_inputs;
+    const wiredInputs = Array.isArray(wiredRaw) ? wiredRaw.map(String) : (wiredRaw ? [String(wiredRaw)] : ['static spec']);
+    const rawCount = nRec.sample_count !== undefined && nRec.sample_count !== null ? Number(nRec.sample_count) : rows.length;
+    const count = Number.isFinite(rawCount) ? rawCount : rows.length;
+    const receipt = {
+      producer: String(nRec.producer ?? pRec.producer ?? 'compile_evidence.py'),
+      schema: String(nRec.schema ?? pRec.schema ?? '$schema'),
+      wired_inputs: wiredInputs,
+      freshness: String(nRec.freshness ?? pRec.freshness ?? 'Build snapshot'),
+      sample_count: count,
+    };
+    const { tsv, markdown } = buildExportStrings(title, subtitle, note, source, headers, rows);
+    const merged = { title, subtitle, note, source, tsv, markdown, headers, rows, series, receipt };
+    let payloadEl = cardEl.querySelector('script.qe-export-payload');
+    if (!payloadEl) {
+      payloadEl = Object.assign(document.createElement('script'), { type: 'application/json', className: 'qe-export-payload' });
+      cardEl.appendChild(payloadEl);
+    }
+    payloadEl.textContent = JSON.stringify(merged).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+    rebuildCardTable(cardEl, headers, rows, title);
+    cardEl.querySelectorAll('[data-qe-row-count]').forEach((el) => { el.textContent = `N = ${count} rows`; });
+    const fields = { producer: receipt.producer, schema: receipt.schema, wired_inputs: wiredInputs.join(', '), freshness_count: `${receipt.freshness} · N = ${count}` };
+    Object.keys(fields).forEach((k) => cardEl.querySelectorAll(`[data-receipt-field="${k}"]`).forEach((el) => { el.textContent = fields[k]; }));
+    const jsonText = JSON.stringify(buildJsonSlice(merged), null, 2);
+    cardEl.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+    const warmupMin = typeof next.warmup_min === 'number' && next.warmup_min >= 0 ? next.warmup_min : 10;
+    const stateMsg = count === 0 ? 'No matching records (N = 0)' : (count < warmupMin ? `Warming up — ${count} samples collected` : '');
+    cardEl.querySelectorAll('.va-receipt-state, [data-qe-state-msg]').forEach((el) => {
+      el.textContent = stateMsg;
+      if (stateMsg) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
+      el.classList.toggle('is-empty', count === 0);
+      el.classList.toggle('is-warmup', count > 0 && count < warmupMin);
+    });
+    scheduleSyncScrollCues();
+    return merged;
+  }
+
+  window.QuietCardExport = { setMode: setCardMode, updateBacking: updateCardBacking, parsePayload: readPayload };
   if (typeof window.addEventListener === 'function') window.addEventListener('resize', scheduleSyncScrollCues, { passive: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scheduleSyncScrollCues);
   else scheduleSyncScrollCues();
@@ -2579,6 +2719,264 @@
     new MutationObserver(scheduleSyncScrollCues).observe(obsRoot, { childList: true, subtree: true });
   }
 })();
+
+
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Quiet UI v9.6 — Dynamic Chart, Table, JSON, Receipt & Output Solver for v11 and v06 */
+(function (global) {
+  'use strict';
+
+  var V11_BASE = [
+    { q: 1, y: 36.4, u: 1.1 }, { q: 2, y: 32.6, u: 1.3 }, { q: 3, y: 30.8, u: 1.4 }, { q: 4, y: 28.4, u: 1.5 },
+    { q: 5, y: 27.9, u: 1.6 }, { q: 6, y: 26.2, u: 1.6 }, { q: 7, y: 26.3, u: 1.7 }, { q: 8, y: 25.1, u: 1.8 },
+  ];
+  var V06_BINS = [
+    { x: 0.05, y: 0.06, u: 0.022 }, { x: 0.15, y: 0.16, u: 0.033 }, { x: 0.25, y: 0.24, u: 0.039 }, { x: 0.35, y: 0.36, u: 0.044 },
+    { x: 0.45, y: 0.43, u: 0.045 }, { x: 0.55, y: 0.52, u: 0.046 }, { x: 0.65, y: 0.59, u: 0.045 }, { x: 0.75, y: 0.66, u: 0.043 },
+    { x: 0.85, y: 0.73, u: 0.041 }, { x: 0.95, y: 0.81, u: 0.036 },
+  ];
+  var SVG_NS = 'http://www.w3.org/2000/svg', F8_NORM = 1 - Math.exp(-0.35 * 7);
+  function setDisp(el, show) {
+    if (!el) return;
+    if (show) { el.removeAttribute('display'); if (el.style) el.style.display = ''; }
+    else { el.setAttribute('display', 'none'); if (el.style) el.style.display = 'none'; }
+  }
+  function setAttrs(el, map) { for (var k in map) el.setAttribute(k, map[k]); }
+  function parseBps(btn) {
+    var raw = btn && btn.dataset && (btn.dataset.shock || btn.dataset.bps);
+    if (raw !== undefined && raw !== '') { var n = parseInt(String(raw), 10); if (Number.isFinite(n)) return n; }
+    var m = btn && String(btn.textContent || '').match(/([+-]?\d+)\s*bps/i);
+    return m ? parseInt(m[1], 10) : 250;
+  }
+  function computeV11Data(bps, winKey, btn) {
+    var q1Target = btn && btn.dataset && btn.dataset.q1 ? parseFloat(btn.dataset.q1) : NaN;
+    var q8Target = btn && btn.dataset && btn.dataset.q8 ? parseFloat(btn.dataset.q8) : NaN;
+    var useTarget = Number.isFinite(q8Target) && bps !== 250;
+    var q1T = Number.isFinite(q1Target) ? q1Target : V11_BASE[0].y;
+    var amp = 2.6 + (12.0 - 2.6) * (bps / 250);
+    var modelFn = useTarget
+      ? function (x) { return q1T - (q1T - q8Target) * ((1 - Math.exp(-0.35 * (x - 1))) / F8_NORM); }
+      : function (x) { return 36.5 - amp * (1 - Math.exp(-0.35 * (x - 1))); };
+    var span = V11_BASE[7].y - V11_BASE[0].y;
+    var allPts = V11_BASE.map(function (b) {
+      var y0 = 36.4 - 2.6 * ((1 - Math.exp(-0.35 * (b.q - 1))) / F8_NORM);
+      var y = bps === 250 ? b.y : (useTarget
+        ? Number((q1T + ((b.y - V11_BASE[0].y) / span) * (q8Target - q1T)).toFixed(1))
+        : Number((y0 + (bps / 250) * (b.y - y0)).toFixed(1)));
+      return { x: b.q, y: y, u: b.u, m: Number(modelFn(b.q).toFixed(1)) };
+    });
+    var k = String(winKey || 'all').toLowerCase();
+    var pts = (k === 'zero' || k === 'empty' || k === '0') ? [] : (k === 'early' || k === 'q1-q4' ? allPts.slice(0, 4) : allPts);
+    return { pts: pts, modelFn: modelFn };
+  }
+  function filterV06Bins(filterKey) {
+    var k = String(filterKey || 'all').toLowerCase();
+    if (k === 'empty' || k === 'zero') return [];
+    if (k === 'high') return V06_BINS.filter(function (b) { return b.x >= 0.65 - 1e-9; });
+    return k === 'sparse' ? V06_BINS.slice(0, 3) : V06_BINS.slice();
+  }
+  function plotGeom(svg) {
+    var f = svg.querySelectorAll('rect[data-role="frame"]'), f0 = f[0], f1 = f[1];
+    var x0 = f0 ? parseFloat(f0.getAttribute('x')) : 80, y0 = f0 ? parseFloat(f0.getAttribute('y')) : 26;
+    var pw = f0 ? parseFloat(f0.getAttribute('width')) : 494, ph = f0 ? parseFloat(f0.getAttribute('height')) : 224;
+    var ry0 = f1 ? parseFloat(f1.getAttribute('y')) : (y0 + ph + 56), rh = f1 ? parseFloat(f1.getAttribute('height')) : 72;
+    return { x0: x0, y0: y0, pw: pw, ph: ph, dx0: x0 + pw * 0.035, dpw: pw * 0.93, ry0: ry0, rh: rh };
+  }
+
+  function ensureSeriesGroup(svg, doc, attr, keepCount) {
+    var clipG = svg.querySelector('g[clip-path]'), host = clipG || svg, grp = host.querySelector('[' + attr + ']');
+    if (!grp) {
+      grp = doc.createElementNS(SVG_NS, 'g');
+      grp.setAttribute(attr, '1');
+      Array.prototype.slice.call(host.children, clipG ? keepCount : 0).forEach(function (el) {
+        if (clipG || /^(path|polyline|polygon|circle)$/i.test(el.tagName)) grp.appendChild(el);
+      });
+      host.appendChild(grp);
+    }
+    var frames = svg.querySelectorAll('rect[data-role="frame"]'), resPairs = [], annGroups = [], seenRes = false;
+    var svgKids = Array.prototype.slice.call(svg.children), clipIdx = clipG ? svgKids.indexOf(clipG) : -1;
+    for (var j = 0; j < svgKids.length; j += 1) {
+      var el = svgKids[j];
+      if (frames[1] && el === frames[1]) { seenRes = true; continue; }
+      if (!seenRes && clipIdx >= 0 && j > clipIdx) {
+        var isKo = el.classList && el.classList.contains('qe-svg-knockout'), koTxt = (el.textContent || '').trim();
+        if (/^(circle|line)$/i.test(el.tagName) || (isKo && (!/Regulatory|Floor|Ceiling/i.test(koTxt) || /^Q[48]\b/i.test(koTxt)))) annGroups.push(el);
+      } else if (seenRes && el.tagName.toLowerCase() === 'line' && svgKids[j + 1] && svgKids[j + 1].tagName.toLowerCase() === 'circle') {
+        resPairs.push([el, svgKids[j + 1]]);
+      }
+    }
+    return { grp: grp, resPairs: resPairs, annGroups: annGroups };
+  }
+  function updateMarkersAndResiduals(grp, resPairs, g, pts, xMin, xMax, yMin, yMax, resFn) {
+    setDisp(grp, pts.length > 0);
+    var px = function (xv) { return g.dx0 + ((xv - xMin) / (xMax - xMin || 1)) * g.dpw; };
+    var py = function (yv) { return Math.max(g.y0, Math.min(g.y0 + g.ph, g.y0 + g.ph - ((yv - yMin) / (yMax - yMin || 1)) * g.ph)); };
+    var mNodes = Array.prototype.slice.call(grp.children).filter(function (el) {
+      return (el.tagName.toLowerCase() === 'g' && el.querySelector('circle')) || el.tagName.toLowerCase() === 'circle';
+    });
+    for (var i = 0; i < mNodes.length; i += 1) {
+      var m = mNodes[i], show = i < pts.length, wLines = [], prev = m.previousElementSibling;
+      setDisp(m, show);
+      for (var w = 0; w < 3 && prev && prev.tagName.toLowerCase() === 'line'; w += 1) { wLines.unshift(prev); prev = prev.previousElementSibling; }
+      wLines.forEach(function (ln) { setDisp(ln, show); });
+      if (!show) continue;
+      var pt = pts[i], cx = px(pt.x), cy = py(pt.y), c = m.tagName.toLowerCase() === 'circle' ? m : m.querySelector('circle');
+      if (c) setAttrs(c, { cx: cx.toFixed(1), cy: cy.toFixed(1) });
+      if (wLines.length === 3) {
+        var yHi = py(pt.y + pt.u).toFixed(1), yLo = py(pt.y - pt.u).toFixed(1), cxS = cx.toFixed(1);
+        setAttrs(wLines[0], { x1: cxS, x2: cxS, y1: yHi, y2: yLo });
+        setAttrs(wLines[1], { x1: (cx - 3).toFixed(1), x2: (cx + 3).toFixed(1), y1: yHi, y2: yHi });
+        setAttrs(wLines[2], { x1: (cx - 3).toFixed(1), x2: (cx + 3).toFixed(1), y1: yLo, y2: yLo });
+      }
+    }
+    var yZero = g.ry0 + g.rh * 0.5;
+    for (var r = 0; r < resPairs.length; r += 1) {
+      var showR = r < pts.length;
+      setDisp(resPairs[r][0], showR); setDisp(resPairs[r][1], showR);
+      if (!showR) continue;
+      var rp = pts[r], rpx = px(rp.x).toFixed(1), rv = Math.max(-2.8, Math.min(2.8, resFn(rp)));
+      var rpy = Math.max(g.ry0 + 5, Math.min(g.ry0 + g.rh - 5, g.ry0 + g.rh - ((rv + 3) / 6) * g.rh)).toFixed(1);
+      setAttrs(resPairs[r][0], { x1: rpx, x2: rpx, y1: yZero.toFixed(1), y2: rpy });
+      setAttrs(resPairs[r][1], { cx: rpx, cy: rpy });
+    }
+    return { px: px, py: py };
+  }
+  function updateEChartsWrap(doc, root, mutator) {
+    var wrap = root ? root.querySelector('.qe-plot-wrap[data-quiet-echarts]') : null;
+    if (!wrap) return;
+    try {
+      var payload = JSON.parse(wrap.dataset.quietEcharts || '{}');
+      mutator(payload);
+      wrap.dataset.quietEcharts = JSON.stringify(payload);
+      delete wrap.dataset.qeMountKey;
+      if (global.QuietEChartsAdapter && typeof global.QuietEChartsAdapter.refresh === 'function') global.QuietEChartsAdapter.refresh(doc);
+    } catch (_err) {}
+  }
+  function syncCardExport(card, defaultHeaders, rows, seriesId, seriesName, pts, receipt) {
+    if (!card || !global.QuietCardExport || typeof global.QuietCardExport.updateBacking !== 'function') return;
+    var prev = global.QuietCardExport.parsePayload ? (global.QuietCardExport.parsePayload(card) || {}) : {};
+    var headers = Array.isArray(prev.headers) && prev.headers.length ? prev.headers : defaultHeaders;
+    var series = [{ id: seriesId, name: seriesName, data_points: pts.map(function (p) { return { x: p.x, y: p.y, u_y: p.u }; }) }];
+    global.QuietCardExport.updateBacking(card, { headers: headers, rows: rows, series: series, receipt: receipt });
+  }
+  function syncV11Form(doc, pts, shockLabel, winKey, btn) {
+    var q1 = pts.length ? pts[0].y.toFixed(1) + '%' : '—', last = pts.length ? pts[pts.length - 1] : null, q8Pt = pts.length >= 8 ? pts[7] : null;
+    var q8 = q8Pt ? q8Pt.y.toFixed(1) + '%' : (pts.length === 0 ? '—' : '— (N=' + pts.length + ')');
+    var head = q8Pt ? Number((q8Pt.y - 20.0).toFixed(1)) : null;
+    var headStr = head === null ? '—' : (head >= 0 ? '+' : '') + head.toFixed(1) + '%';
+    var st = head === null ? 'warn' : (head < 0 ? 'err' : (head < 3.0 ? 'warn' : 'nominal'));
+    var pillTxt = pts.length === 0 ? 'NO SAMPLES (N = 0)' : (head === null ? 'WARMUP (N=' + pts.length + ')' : (head < 0 ? 'FLOOR BREACH ' + headStr : (head < 3.0 ? 'TIGHT ' + headStr : 'HEADROOM ' + headStr)));
+    if (winKey === 'all' && btn && btn.dataset) {
+      if (btn.dataset.headroom) headStr = btn.dataset.headroom;
+      if (btn.dataset.state) st = btn.dataset.state;
+      if (btn.dataset.pill) pillTxt = btn.dataset.pill;
+    }
+    var q1El = doc.getElementById('v11-q1-val'), q8El = doc.getElementById('v11-q8-val');
+    var hEl = doc.getElementById('v11-headroom-val'), pill = doc.getElementById('v11-gate-pill'), ro = doc.getElementById('v11-shock-readout');
+    if (q1El) q1El.textContent = q1;
+    if (q8El) q8El.textContent = q8;
+    if (hEl) { hEl.textContent = headStr; hEl.setAttribute('data-tone', st === 'err' || st === 'danger' ? 'danger' : (st === 'warn' ? 'warn' : 'ok')); }
+    if (pill) { pill.setAttribute('data-state', st); pill.textContent = pillTxt; }
+    if (ro) {
+      var lStr = last ? last.y.toFixed(1) + '%' : '—', lHead = last ? (last.y >= 20 ? '+' : '') + (last.y - 20.0).toFixed(1) + '%' : '—';
+      ro.textContent = shockLabel + ' (' + winKey + '): ' + (last ? ('Q1 ' + q1 + ' -> Q' + last.x + ' ' + lStr + ' (' + (q8Pt ? headStr : lHead) + ' vs 20.0% floor).') : 'No samples in selected horizon (N = 0).');
+    }
+    var form = doc.getElementById('v11-solver-form');
+    if (!form) return;
+    var fMap = { shock: shockLabel, shock_bps: shockLabel, rate_shock: shockLabel, horizon: winKey, window: winKey, q1: q1, q1_pct: q1, q1_drawdown_bps: q1, q8: q8, q8_pct: q8, q8_drawdown_pct: q8, headroom: headStr, headroom_pct: headStr, headroom_m: headStr, sample_count: String(pts.length), n: String(pts.length), status: pillTxt, gate: pillTxt };
+    form.querySelectorAll('output[data-field-path], [data-field-path]').forEach(function (out) {
+      var fp = String(out.getAttribute('data-field-path') || '').toLowerCase(), val = fMap[fp] !== undefined ? fMap[fp] : fMap[fp.split('.').pop()];
+      if (val !== undefined) { out.textContent = val; if ('value' in out) out.value = val; }
+    });
+  }
+  function setCurvePath(grp, proj, pairs) {
+    var pEl = grp.querySelector('path'), plEl = grp.querySelector('polyline');
+    if (pEl) pEl.setAttribute('d', pairs.map(function (s, idx) { return (idx ? 'L ' : 'M ') + proj.px(s[0]).toFixed(1) + ' ' + proj.py(s[1]).toFixed(1); }).join(' '));
+    if (plEl) plEl.setAttribute('points', pairs.map(function (s) { return proj.px(s[0]).toFixed(1) + ',' + proj.py(s[1]).toFixed(1); }).join(' '));
+  }
+  function applyV11(doc, shockBtnOrNull) {
+    if (!doc) return;
+    var btn = shockBtnOrNull || doc.querySelector('#v11-shock-chips [aria-pressed="true"], #v11-shock-chips .is-active');
+    var bps = parseBps(btn), shockLabel = (bps > 0 ? '+' : '') + bps + ' bps';
+    var winSel = doc.getElementById('v11-window-select'), winKey = winSel ? String(winSel.value || 'all').toLowerCase() : 'all';
+    var res = computeV11Data(bps, winKey, btn), pts = res.pts, modelFn = res.modelFn, plotRoot = doc.getElementById('v11-plot');
+    var svg = plotRoot ? plotRoot.querySelector('svg[role="img"]') : null;
+    if (svg) {
+      var g = plotGeom(svg), st = ensureSeriesGroup(svg, doc, 'data-v11-series-group', 2);
+      var proj = updateMarkersAndResiduals(st.grp, st.resPairs, g, pts, 1, 8, 15, 40, function (p) { return (p.y - p.m) / p.u; });
+      if (pts.length > 0) {
+        var maxQ = pts[pts.length - 1].x, samples = [];
+        for (var i = 0; i < 40; i += 1) { var xv = 1 + (maxQ - 1) * (i / 39); samples.push([xv, modelFn(xv)]); }
+        setCurvePath(st.grp, proj, samples);
+        var polyEl = st.grp.querySelector('polygon');
+        if (polyEl) {
+          var up = samples.map(function (s) { return proj.px(s[0]).toFixed(1) + ',' + proj.py(s[1] * 1.04).toFixed(1); });
+          var lo = samples.slice().reverse().map(function (s) { return proj.px(s[0]).toFixed(1) + ',' + proj.py(s[1] * 0.96).toFixed(1); });
+          polyEl.setAttribute('points', up.concat(lo).join(' '));
+        }
+      }
+      var ptSeq = 0;
+      st.annGroups.forEach(function (a) {
+        var txt = a.textContent || '', isKo = a.classList && a.classList.contains('qe-svg-knockout');
+        var ptIdx = isKo ? (/Q4/i.test(txt) ? 3 : 7) : (ptSeq++ < 2 ? 3 : 7), showA = pts.length > ptIdx;
+        setDisp(a, showA);
+        if (!showA) return;
+        var ay = proj.py(pts[ptIdx].y).toFixed(1), hdTxt = (pts[ptIdx].y >= 20 ? '+' : '') + (pts[ptIdx].y - 20.0).toFixed(1) + '%';
+        if (a.tagName.toLowerCase() === 'circle') a.setAttribute('cy', ay);
+        else if (a.tagName.toLowerCase() === 'line') a.setAttribute('y1', ay);
+        else { var tx = a.querySelector('text'); if (tx) tx.textContent = ptIdx === 3 ? ('Q4 Mid-Horizon ' + hdTxt + ' Margin') : ('Q8 Floor Headroom ' + hdTxt); }
+      });
+    }
+    var legP = plotRoot ? plotRoot.querySelector('.qe-leg-param') : null;
+    if (legP) legP.textContent = '\u0394y = ' + shockLabel;
+    syncV11Form(doc, pts, shockLabel, winKey, btn);
+    updateEChartsWrap(doc, plotRoot, function (p) {
+      (p.series || []).forEach(function (sr) {
+        if (sr.epistemic === 'analytical_model') {
+          var mPts = [];
+          if (pts.length) for (var i = 0; i < 36; i += 1) { var x = 1 + (pts[pts.length - 1].x - 1) * (i / 35); mPts.push([Number(x.toFixed(3)), Number(modelFn(x).toFixed(2))]); }
+          sr.data = mPts;
+          if (sr.corridor) sr.corridor = mPts.map(function (q) { return [q[0], Number(Math.max(15, q[1] * 0.96).toFixed(2)), Number(Math.min(40, q[1] * 1.04).toFixed(2))]; });
+        } else sr.data = pts.map(function (pt) { return [pt.x, pt.y, pt.u]; });
+      });
+      if (p.residuals) p.residuals.points = pts.map(function (pt) { return [pt.x, Number(Math.max(-2.8, Math.min(2.8, (pt.y - pt.m) / pt.u)).toFixed(3))]; });
+    });
+    var rows = pts.map(function (pt) { return [String(pt.x), pt.y.toFixed(1), '±' + pt.u.toFixed(1), pt.m.toFixed(1)]; });
+    syncCardExport(doc.querySelector('#v11-plot figure, #v11-plot .va-figure-card'),
+      ['Stress Test Horizon, q / quarter', 'Portfolio Liquidity Ratio, L_ratio / %', '± u_y', 'Model'],
+      rows, 'mc-median-liquidity', 'Monte Carlo Median Liquidity (n = 10,000)', pts,
+      { producer: '/api/v9/treasury/drawdown-stress', schema: 'urn:quiet-ui:schema:v9:plot', wired_inputs: ['shock=' + shockLabel, 'horizon=' + winKey], freshness: 'Scenario live · synced', sample_count: rows.length });
+  }
+
+  function applyV06(doc, btn) {
+    if (!doc) return;
+    var activeBtn = btn || doc.querySelector('#v06-bin-chips [data-v06-bins][aria-pressed="true"], #v06-bin-chips [data-v06-bins].is-active, #v06-bin-chips [data-v06-bins]');
+    var filterKey = (activeBtn && activeBtn.getAttribute('data-v06-bins')) || 'all';
+    if (btn) doc.querySelectorAll('#v06-bin-chips [data-v06-bins]').forEach(function (b) { var on = b === btn; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    var bins = filterV06Bins(filterKey), ece = bins.length ? (bins.reduce(function (s, b) { return s + Math.abs(b.x - b.y); }, 0) / bins.length) : null;
+    var eceOut = doc.getElementById('v06-ece-out'), nOut = doc.getElementById('v06-n-out');
+    if (eceOut) { var ev = ece === null ? '—' : ece.toFixed(3); eceOut.textContent = ev; if ('value' in eceOut) eceOut.value = ev; }
+    if (nOut) { var nv = bins.length ? (bins.length * 120 + ' (' + bins.length + ' bins)') : '0 (0 bins)'; nOut.textContent = nv; if ('value' in nOut) nOut.value = nv; }
+    var card = doc.getElementById('w02-v06-ai-calibration-plot') || doc.querySelector('#v06-cal figure, #v06-cal .va-figure-card');
+    var svg = card ? card.querySelector('svg[role="img"]') : null;
+    if (svg) {
+      var g = plotGeom(svg), st = ensureSeriesGroup(svg, doc, 'data-v06-series-group', 4);
+      var proj = updateMarkersAndResiduals(st.grp, st.resPairs, g, bins, 0, 1, 0, 1, function (b) { return (b.y - b.x) / b.u; });
+      if (bins.length > 0) setCurvePath(st.grp, proj, bins.map(function (b) { return [b.x, b.y]; }));
+      st.annGroups.forEach(function (a) { setDisp(a, bins.some(function (b) { return Math.abs(b.x - 0.85) < 1e-6; })); });
+    }
+    updateEChartsWrap(doc, card, function (p) {
+      (p.series || []).forEach(function (sr) { if (sr.epistemic !== 'analytical_model') sr.data = bins.map(function (b) { return [b.x, b.y, b.u]; }); });
+      if (p.residuals) p.residuals.points = bins.map(function (b) { return [b.x, Number(Math.max(-2.8, Math.min(2.8, (b.y - b.x) / b.u)).toFixed(3))]; });
+    });
+    var rows = bins.map(function (b) { return [b.x.toFixed(2), b.y.toFixed(2), '±' + b.u.toFixed(3), b.x.toFixed(2)]; });
+    syncCardExport(card, ['Predicted Confidence, p_hat', 'Observed Empirical Frequency, f_obs', '± u_y', 'Model'],
+      rows, 'val-bins-meas', 'Validation Cohort Bins (120/bin)', bins,
+      { producer: '/api/v9/calibration/reliability-bins', schema: 'urn:quiet-ui:schema:v9:plot', wired_inputs: ['bin_filter=' + filterKey], freshness: 'CLS-ROUTER-V4 · synced', sample_count: rows.length });
+  }
+
+  global.QuietV11Solver = { applyV11: applyV11, applyV06: applyV06 };
+})(typeof window !== 'undefined' ? window : globalThis);
 
 
 /* SPDX-License-Identifier: Apache-2.0 */
@@ -3625,6 +4023,239 @@
 
 
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Quiet UI v9.7.0 Wave 2 — Live Card Backing & Schema Form Lockstep Sync (v24/v25/v26 & S52/S53) */
+(function (global) {
+  'use strict';
+
+  var V25_SPANS = [
+    ['CLS-Alpha Shore Landing', '0 km', '0 m', '1120 mA', '0.4 dB', '26.0 dB', 'NOMINAL', 'shelf'],
+    ['Span S1 / Repeater R1', '68 km', '-110 m', '420 mA', '13.6 dB', '24.2 dB', 'NOMINAL', 'shelf'],
+    ['Span S2 / Repeater R2', '140 km', '-180 m', '430 mA', '14.1 dB', '22.9 dB', 'NOMINAL', 'shelf'],
+    ['Span S3 / Repeater R3', '210 km', '-420 m', '425 mA', '13.8 dB', '21.8 dB', 'NOMINAL', 'shelf'],
+    ['Branching Unit BU-03', '240 km', '-760 m', '390 mA', '6.1 dB', '20.9 dB', 'NOMINAL', 'branch'],
+    ['Span S4 / Repeater R4', '302 km', '-1180 m', '435 mA', '14.4 dB', '20.1 dB', 'NOMINAL', 'branch'],
+    ['Span S5 (+4.8 dB) / R5', '362 km', '-1420 m', '510 mA', '19.2 dB', '16.4 dB', 'WARN', 'fault'],
+    ['Span S6 / Repeater R6', '440 km', '-2940 m', '440 mA', '14.2 dB', '17.3 dB', 'NOMINAL', 'deep'],
+    ['Span S7 / Repeater R7', '515 km', '-3680 m', '438 mA', '14.0 dB', '17.8 dB', 'NOMINAL', 'deep'],
+    ['Span S8 / R8 -> CLS-Bravo', '640 km', '0 m', '432 mA', '13.9 dB', '18.2 dB', 'NOMINAL', 'deep'],
+  ];
+
+  function findCard(root, selectors) {
+    var base = root || (typeof document !== 'undefined' ? document : null);
+    if (!base) return null;
+    for (var i = 0; i < selectors.length; i += 1) {
+      if (base.matches && base.matches(selectors[i])) return base;
+      var hit = base.querySelector ? base.querySelector(selectors[i]) : null;
+      if (hit) return hit;
+    }
+    if (typeof document !== 'undefined' && base !== document && base.querySelector) {
+      return base.querySelector('.va-figure-card[data-qe-card], .qe-figure[data-qe-card]');
+    }
+    return null;
+  }
+
+  function pushBacking(card, next) {
+    if (!card || !global.QuietCardExport || typeof global.QuietCardExport.updateBacking !== 'function') return null;
+    return global.QuietCardExport.updateBacking(card, next);
+  }
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+  function windowLabel(idx) {
+    var m0 = idx * 5, m1 = (idx + 1) * 5;
+    return m1 >= 60 ? '14:55–15:00Z' : '14:' + pad2(m0) + '–14:' + pad2(m1) + 'Z';
+  }
+
+  function buildV24RowsFromDom(visList, isS52) {
+    if (isS52) {
+      return visList.map(function (tr) {
+        var crit = tr.getAttribute('data-v24-cat') === 'critical' ? '1' : '0';
+        return [tr.getAttribute('data-ev-ts') || '', '1', crit, tr.getAttribute('data-ev-sev') || 'NOMINAL'];
+      });
+    }
+    var wins = [];
+    for (var i = 0; i < 12; i += 1) wins.push({ matched: 0, critical: 0 });
+    visList.forEach(function (tr) {
+      var b = parseInt(tr.getAttribute('data-v24-bucket') || '0', 10);
+      var wi = Math.max(0, Math.min(11, Math.floor((Number.isFinite(b) ? b : 0) / 2)));
+      wins[wi].matched += 1;
+      if (tr.getAttribute('data-v24-cat') === 'critical') wins[wi].critical += 1;
+    });
+    var rows = [];
+    wins.forEach(function (w, idx) {
+      if (w.matched > 0) {
+        rows.push([windowLabel(idx), String(w.matched), String(w.critical), w.critical > 0 ? 'CRITICAL (' + w.critical + ')' : 'NOMINAL']);
+      }
+    });
+    return rows;
+  }
+
+  function buildV24RowsFromCounts(bucketCounts, visCount) {
+    var rows = [];
+    if (Array.isArray(bucketCounts)) {
+      if (bucketCounts.length === 24) {
+        for (var wi = 0; wi < 12; wi += 1) {
+          var a = bucketCounts[wi * 2] || {}, b = bucketCounts[wi * 2 + 1] || {};
+          var m = (typeof a === 'number' ? a : Number(a.matched || 0)) + (typeof b === 'number' ? b : Number(b.matched || 0));
+          var c = (typeof a === 'number' ? 0 : Number(a.critical || 0)) + (typeof b === 'number' ? 0 : Number(b.critical || 0));
+          if (m > 0) rows.push([windowLabel(wi), String(m), String(c), c > 0 ? 'CRITICAL (' + c + ')' : 'NOMINAL']);
+        }
+      } else {
+        bucketCounts.forEach(function (item, idx) {
+          var m = typeof item === 'number' ? item : Number(item && (item.matched || item.count) || 0);
+          var c = typeof item === 'number' ? 0 : Number(item && item.critical || 0);
+          var lbl = (item && (item.window || item.label)) || windowLabel(idx);
+          if (m > 0) rows.push([String(lbl), String(m), String(c), c > 0 ? 'CRITICAL (' + c + ')' : 'NOMINAL']);
+        });
+      }
+    } else if (bucketCounts && typeof bucketCounts === 'object') {
+      Object.keys(bucketCounts).forEach(function (k) {
+        var entry = bucketCounts[k];
+        var m = typeof entry === 'number' ? entry : Number(entry && (entry.matched || entry.count) || 0);
+        var c = typeof entry === 'number' ? 0 : Number(entry && entry.critical || 0);
+        if (m > 0) rows.push([String(k), String(m), String(c), c > 0 ? 'CRITICAL (' + c + ')' : 'NOMINAL']);
+      });
+    }
+    if (!rows.length && visCount > 0) {
+      var n = Math.min(12, visCount);
+      for (var i = 0; i < n; i += 1) rows.push([windowLabel(i), '1', '0', 'NOMINAL']);
+    }
+    return rows;
+  }
+
+  function syncV24(root, state) {
+    var st = state || {};
+    var card = findCard(root, ['[data-qe-card="v24-triage-histogram"]', '[data-qe-card="s52-triage-histogram"]']);
+    if (!card) return null;
+    var visList = Array.isArray(st.visibleRows) ? st.visibleRows : [];
+    var visCount = Array.isArray(st.visibleRows) ? visList.length : Math.max(0, Number(st.visibleRows || 0));
+    var isS52 = card.getAttribute('data-qe-card') === 's52-triage-histogram' || (root && root.getAttribute && root.getAttribute('data-v24-scope') === 'bench');
+    var totalCount = Number(st.totalRows || (isS52 ? 12 : 48));
+    var rows = visCount === 0 ? [] : (visList.length ? buildV24RowsFromDom(visList, isS52) : buildV24RowsFromCounts(st.bucketCounts, visCount));
+    var sev = st.sevFilter || 'all';
+    var q = String(st.query || '').trim();
+    var bkt = st.activeBucket === undefined || st.activeBucket === null || st.activeBucket === '' ? 'all' : String(st.activeBucket);
+    return pushBacking(card, {
+      headers: ['Window', 'Matched Events', 'Critical', 'Status'],
+      rows: rows,
+      series: [{ id: 'triage-volume', name: 'Matched Events', data_points: rows.map(function (r) { return { x: r[0], y: Number(r[1]) || 0, critical: Number(r[2]) || 0 }; }) }],
+      receipt: {
+        producer: '/api/v9/incidents/triage-stream',
+        schema: 'urn:quiet-ui:schema:v9:triage-histogram',
+        wired_inputs: ['severity=' + sev, 'bucket=' + bkt, 'search=' + (q || 'none')],
+        freshness: visCount + '/' + totalCount + ' events · live',
+        sample_count: rows.length,
+      },
+    });
+  }
+
+  function syncV25(root, spanFilter) {
+    var card = findCard(root, ['[data-qe-card="v25-subsea-spans"]']);
+    if (!card) return null;
+    var grp = String(spanFilter || 'all');
+    var matched = V25_SPANS.filter(function (row) { return grp === 'all' || row[7] === grp; });
+    var rows = matched.map(function (row) { return row.slice(0, 7); });
+    return pushBacking(card, {
+      headers: ['Node / Span', 'Dist.', 'Depth', 'Pump Current', 'Span Loss', 'OSNR', 'Status'],
+      rows: rows,
+      series: [{ id: 'osnr-margin', name: 'Channel OSNR (dB)', data_points: matched.map(function (r) { return { x: parseInt(r[1], 10), y: parseFloat(r[5]), label: r[0] }; }) }],
+      receipt: {
+        producer: '/api/v9/subsea/bathymetry-spans',
+        schema: 'urn:quiet-ui:schema:v9:bathymetry-spans',
+        wired_inputs: ['span_group=' + grp],
+        freshness: grp === 'all' ? 'Wet-plant live · 10/10 spans' : 'Filtered span · ' + rows.length + '/10',
+        sample_count: rows.length,
+      },
+    });
+  }
+
+  function syncV26SchemaOutputs(root, params, cap) {
+    if (!root || !root.querySelectorAll) return;
+    var crossTxt = params.crossoverMonth !== null && params.crossoverMonth !== undefined ? 'Month ' + params.crossoverMonth : 'No crossover';
+    var sB = Array.isArray(params.seriesB) ? params.seriesB : [];
+    var totB = sB.length > 36 ? '$' + Number(sB[36]).toFixed(2) + 'M' : undefined;
+    var runwayTxt = String(params.runway !== undefined ? params.runway : 24) + ' mo';
+    var runwayBTxt = params.runwayB !== undefined ? String(params.runwayB) + ' mo' : undefined;
+    var savingsTxt;
+    if (params.savings !== undefined && params.savings !== '') {
+      savingsTxt = typeof params.savings === 'number'
+        ? (params.savings >= 0 ? 'Saves $' + params.savings.toFixed(2) + 'M vs PayGo' : 'Costs +$' + Math.abs(params.savings).toFixed(2) + 'M vs PayGo')
+        : String(params.savings);
+    }
+    var map = {
+      crossover_month: crossTxt,
+      crossover: crossTxt,
+      winner: String(params.winner || ''),
+      gate_state: String(params.gateState || ''),
+      growth_pct: String(params.growth !== undefined ? params.growth : 25) + '%',
+      commit_pct: String(params.commit !== undefined ? params.commit : 60) + '%',
+      runway_floor_mo: runwayTxt,
+      runway_b_mo: runwayBTxt,
+      runway_b: runwayBTxt,
+      total_b_m: totB,
+      total_b_musd: totB,
+      total_b: totB,
+      cap_m: '$' + cap.toFixed(2) + 'M',
+    };
+    if (savingsTxt !== undefined) map.savings = savingsTxt;
+    root.querySelectorAll('.va-schema-form output[data-field-path], .va-schema-form [data-field-path]').forEach(function (out) {
+      var fp = String(out.getAttribute('data-field-path') || '').toLowerCase();
+      var val = map[fp] !== undefined ? map[fp] : map[fp.split('.').pop()];
+      if (val !== undefined) {
+        out.textContent = val;
+        if ('value' in out) out.value = val;
+      }
+    });
+  }
+
+  function syncV26(root, params) {
+    var p = params || {};
+    var cap = Number.isFinite(Number(p.capM)) ? Number(p.capM) : 5.20;
+    syncV26SchemaOutputs(root, p, cap);
+    var card = findCard(root, [
+      '[data-qe-card="v26-trade-space"]',
+      '[data-qe-card="s53-trade-space"]',
+      '[data-qe-card="v26-tradespace-curves"]',
+      '[data-qe-card="s53-tradespace-curves"]',
+    ]);
+    if (!card) return null;
+    var runway = p.runway !== undefined ? Number(p.runway) : 24;
+    var growth = p.growth !== undefined ? Number(p.growth) : 25;
+    var commit = p.commit !== undefined ? Number(p.commit) : 60;
+    var sA = Array.isArray(p.seriesA) ? p.seriesA : [];
+    var sB = Array.isArray(p.seriesB) ? p.seriesB : [];
+    var sC = Array.isArray(p.seriesC) ? p.seriesC : [];
+    var isS53 = card.getAttribute('data-qe-card') === 's53-trade-space';
+    var months = runway <= 0 ? [] : (runway < 12 ? [0, 3, 6, 9, 12] : [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36]);
+    var rows = months.map(function (m) {
+      var va = Number(sA[m] || 0), vb = Number(sB[m] || 0), vc = Number(sC[m] || 0);
+      var headroom = vb <= cap ? 'Within Cap (+$' + (cap - vb).toFixed(2) + 'M)' : 'Over Cap (+$' + (vb - cap).toFixed(2) + 'M)';
+      return ['M' + m, '$' + va.toFixed(2) + 'M', '$' + vb.toFixed(2) + 'M', '$' + vc.toFixed(2) + 'M', headroom];
+    });
+    var producer = isS53 ? '/api/v9/infra/tradespace-crossover' : '/api/v9/capacity/trade-space';
+    return pushBacking(card, {
+      headers: ['Checkpoint', 'Option A PayGo', 'Option B Hybrid', 'Option C Colo', 'Cap Headroom (B)'],
+      rows: rows,
+      series: [
+        { id: 'option-a-paygo', name: 'Option A PayGo ($M)', data_points: months.map(function (m) { return { x: m, y: Number(Number(sA[m] || 0).toFixed(3)) }; }) },
+        { id: 'option-b-hybrid', name: 'Option B Hybrid ($M)', data_points: months.map(function (m) { return { x: m, y: Number(Number(sB[m] || 0).toFixed(3)) }; }) },
+        { id: 'option-c-colo', name: 'Option C Colo ($M)', data_points: months.map(function (m) { return { x: m, y: Number(Number(sC[m] || 0).toFixed(3)) }; }) },
+      ],
+      receipt: {
+        producer: producer,
+        schema: isS53 ? 'urn:quiet-ui:schema:v9:tradespace-solver' : 'urn:quiet-ui:schema:v9:trade-space',
+        wired_inputs: ['growth=' + growth + '%', 'commit=' + commit + '%', 'runway=' + runway + 'mo'],
+        freshness: 'Solver live · ' + String(p.winner || p.gateState || 'synced'),
+        sample_count: rows.length,
+      },
+    });
+  }
+
+  global.QuietWave2Backing = { syncV24: syncV24, syncV25: syncV25, syncV26: syncV26 };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Quiet UI v9.7.0 Wave 2 — Client Runtime for v23/v24/v25/v26 & Specimens 51-53 */
 (function (global) {
   'use strict';
@@ -3825,6 +4456,11 @@
       } else {
         v24SetInspectorEmpty(scope, false);
       }
+      if (global.QuietWave2Backing && typeof global.QuietWave2Backing.syncV24 === 'function') {
+        var bCounts = new Array(24).fill(0);
+        visibleRows.forEach(function (r) { var bi = parseInt(r.getAttribute('data-v24-bucket') || '-1', 10); if (bi >= 0 && bi < 24) bCounts[bi] += 1; });
+        global.QuietWave2Backing.syncV24(scope, { visibleRows: visibleRows, totalRows: rows.length, sevFilter: activeCat, query: q, activeBucket: activeBucket, bucketCounts: bCounts });
+      }
     }
     filterBtns.forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -3860,6 +4496,7 @@
     }
     v24BindRowEvents(scope, rows, copyOut);
     v24BindCopy(scope, rows, scope.querySelector('[data-v24-copy]'), copyOut);
+    applyFilters();
   }
 
   function wireV25(scope) {
@@ -3882,8 +4519,10 @@
             el.setAttribute('data-span-hot', mine ? '1' : '0');
           }
         });
+        if (global.QuietWave2Backing && typeof global.QuietWave2Backing.syncV25 === 'function') global.QuietWave2Backing.syncV25(scope, grp);
       });
     });
+    if (global.QuietWave2Backing && typeof global.QuietWave2Backing.syncV25 === 'function') global.QuietWave2Backing.syncV25(scope, 'all');
   }
 
   function computeV26(gPct, cPct, floorMo) {
@@ -4029,6 +4668,9 @@
         setAttrs(cb, { x: boxX.toFixed(1), y: Math.max(20.0, cy - 26).toFixed(1), width: boxW });
         setAttrs(ct, { x: (boxX + 6).toFixed(1), y: Math.max(33.0, cy - 13).toFixed(1) });
         if (ct) ct.textContent = geom.mobile ? 'Crossover (Mo ' + mod.crossover + ')' : 'Break-Even Crossover (Mo ' + mod.crossover + ')';
+      }
+      if (global.QuietWave2Backing && typeof global.QuietWave2Backing.syncV26 === 'function') {
+        global.QuietWave2Backing.syncV26(scope, { growth: g, commit: c, runway: r, runwayB: mod.runB, savings: (scope.querySelector('[data-v26-kpi="savings"]') || {}).textContent, crossoverMonth: mod.crossover, winner: mod.winner, gateState: mod.constraintStatus, seriesA: mod.ptsA, seriesB: mod.ptsB, seriesC: mod.ptsC, capM: 5.20 });
       }
     }
     scope._v26Refresh = update;

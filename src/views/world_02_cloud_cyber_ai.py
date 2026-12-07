@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import Any
 
@@ -238,7 +239,14 @@ def _build_v06_html(corpus: dict[str, Any], specs: dict[str, dict[str, Any]]) ->
     ece_max = float(cm_val(cm, "ece_drift_threshold"))
     n_val = int(cm_val(cm, "sample_count"))
     er_cnt = int(cm_val(cm, "er_entity_count"))
-    cal_html = embed_compile(specs["cal_plot"], "L3", "m3")
+    cal_spec = copy.deepcopy(specs["cal_plot"])
+    cal_spec["provenance"] = {
+        "producer": "/api/v9/calibration/reliability-bins",
+        "wired_inputs": ["bin_filter=all (N=10)"],
+        "freshness": "CLS-ROUTER-V4 · live",
+        "sample_count": 10,
+    }
+    cal_html = embed_compile(cal_spec, "L3", "m3")
     er_spec = slice_schematic_panel(
         specs["schematics"], 1, "v06-telemetry-lineage",
         title="Crow's-Foot AI Telemetry & Drift Alert Lineage Schema",
@@ -262,32 +270,48 @@ def _build_v06_html(corpus: dict[str, Any], specs: dict[str, dict[str, Any]]) ->
   </header>
 
   <section id="v06-drift" class="v9-gate-band" data-state="warn" aria-label="Calibration Fallback Gate">
-    <div class="v9-kpi-strip">
-      <div class="v9-kpi-tile">
-        <span class="va-kicker">EXPECTED CAL ERROR</span>
-        <span class="v9-kpi-val va-nums" data-tone="warn">{ece:.3f}</span>
-        <span class="v9-kpi-sub">Ceiling: {ece_max:.3f} (+{ece - ece_max:.3f} Drift)</span>
+    <form id="v06-drift-form" class="va-schema-form" data-schema="urn:quiet-ui:schema:v9:calibration-summary" data-producer="/api/v9/calibration/reliability-bins">
+      <div class="v9-kpi-strip">
+        <div class="v9-kpi-tile">
+          <label for="v06-ece-out" class="va-kicker">EXPECTED CAL ERROR</label>
+          <output id="v06-ece-out" name="ece_drift_score" data-field-path="summary.ece_drift_score" class="v9-kpi-val va-nums" data-tone="warn">{ece:.3f}</output>
+          <span class="v9-kpi-sub">Ceiling: {ece_max:.3f} (+{ece - ece_max:.3f} Drift)</span>
+        </div>
+        <div class="v9-kpi-tile">
+          <span class="va-kicker">OVERCONFIDENCE @ p=0.85</span>
+          <span class="v9-kpi-val va-nums" data-tone="danger">-0.120</span>
+          <span class="v9-kpi-sub">{format_math_html("f_obs")} = 0.73 vs 0.85 predicted</span>
+        </div>
+        <div class="v9-kpi-tile">
+          <span class="va-kicker">ROUTING RULE</span>
+          <span class="v9-kpi-val va-nums">{format_math_html("p_hat")} ≥ 0.75</span>
+          <span class="v9-kpi-sub">Escalate to deterministic policy</span>
+        </div>
+        <div class="v9-kpi-tile">
+          <span class="va-kicker">TELEMETRY LINEAGE</span>
+          <span class="v9-kpi-val va-nums">{er_cnt} Entities</span>
+          <span class="v9-kpi-sub">Raw Events → Drift Alerts</span>
+        </div>
+        <div class="v9-kpi-tile">
+          <label for="v06-n-out" class="va-kicker">VALIDATION SAMPLES</label>
+          <output id="v06-n-out" name="sample_count" data-field-path="summary.sample_count" class="v9-kpi-val va-nums">{n_val}</output>
+          <span class="v9-kpi-sub">10 probability bins (120/bin)</span>
+        </div>
       </div>
-      <div class="v9-kpi-tile">
-        <span class="va-kicker">OVERCONFIDENCE @ p=0.85</span>
-        <span class="v9-kpi-val va-nums" data-tone="danger">-0.120</span>
-        <span class="v9-kpi-sub">{format_math_html("f_obs")} = 0.73 vs 0.85 predicted</span>
-      </div>
-      <div class="v9-kpi-tile">
-        <span class="va-kicker">ROUTING RULE</span>
-        <span class="v9-kpi-val va-nums">{format_math_html("p_hat")} ≥ 0.75</span>
-        <span class="v9-kpi-sub">Escalate to deterministic policy</span>
-      </div>
-      <div class="v9-kpi-tile">
-        <span class="va-kicker">TELEMETRY LINEAGE</span>
-        <span class="v9-kpi-val va-nums">{er_cnt} Entities</span>
-        <span class="v9-kpi-sub">Raw Events → Drift Alerts</span>
-      </div>
-    </div>
+    </form>
   </section>
 
   <div class="v9-dual-grid">
-    <section id="v06-cal" class="v9-dual-col" aria-label="Classifier Reliability Plot">{cal_html}</section>
+    <section id="v06-cal" class="v9-dual-col" aria-label="Classifier Reliability Plot">
+      <div id="v06-bin-chips" class="v9-filter-bar va-sheet-hide" role="group" aria-label="Filter Calibration Bins">
+        <button type="button" class="va-pill v9-chip is-active" data-variant="chip" data-v06-bins="all" aria-pressed="true" data-summary="Showing all 10 probability bins (CLS-ROUTER-V4, N=10).">All Bins (10)</button>
+        <button type="button" class="va-pill v9-chip" data-variant="chip" data-v06-bins="high" aria-pressed="false" data-summary="High-confidence bins (p_hat &ge; 0.65): 4 bins from 0.65 to 0.95 showing overconfidence drift.">High >= 0.65 (4)</button>
+        <button type="button" class="va-pill v9-chip" data-variant="chip" data-v06-bins="sparse" aria-pressed="false" data-summary="Warmup bins (N=3): first 3 probability bins from 0.05 to 0.25.">Warmup N=3</button>
+        <button type="button" class="va-pill v9-chip" data-variant="chip" data-v06-bins="empty" aria-pressed="false" data-summary="Zero matching bins (0 of 10): adjust filter to inspect reliability bins.">Empty (0)</button>
+      </div>
+      <div id="v06-bin-readout" class="v9-filter-readout va-sheet-hide" aria-live="polite">Showing all 10 probability bins (CLS-ROUTER-V4, N=10).</div>
+      {cal_html}
+    </section>
     <section id="v06-lineage" class="v9-dual-col" aria-label="Telemetry ER Lineage Diagram &amp; Routed OOD Samples">{er_html}<div id="v06-ood-samples">{ood_html}</div></section>
   </div>
 </div>"""

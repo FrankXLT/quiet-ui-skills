@@ -24,7 +24,7 @@ def _has_chrome() -> bool:
 
 
 class TestWave15Contracts(unittest.TestCase):
-    """Static checks for WF-01..WF-09, v9.8 badges, Overview route, AST compatibility, and line budgets."""
+    """Static checks for WF-01..WF-09, v9.9 badges, Overview route, AST compatibility, and line budgets."""
 
     def test_workflows_version_badge_and_line_budgets(self) -> None:
         wf_text = (REPO_ROOT / "docs" / "WORKFLOWS.md").read_text("utf-8")
@@ -65,8 +65,8 @@ class TestWave15Contracts(unittest.TestCase):
             html_path = REPO_ROOT / html_rel
             self.assertTrue(html_path.is_file(), f"Missing generated Studio file: {html_rel}")
             txt = html_path.read_text("utf-8")
-            self.assertIn('<span class="va-studio-badge">v9.8</span>', txt, f"{html_rel} missing v9.8 badge")
-            self.assertNotIn('<span class="va-studio-badge">v9.7</span>', txt, f"{html_rel} kept stale v9.7 badge")
+            self.assertIn('<span class="va-studio-badge">v9.9</span>', txt, f"{html_rel} missing v9.9 badge")
+            self.assertNotIn('<span class="va-studio-badge">v9.8</span>', txt, f"{html_rel} kept stale v9.8 badge")
 
         docs_index = REPO_ROOT / "docs" / "index.html"
         self.assertTrue(docs_index.is_file(), "Missing docs/index.html")

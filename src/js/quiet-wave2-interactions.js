@@ -199,6 +199,11 @@
       } else {
         v24SetInspectorEmpty(scope, false);
       }
+      if (global.QuietWave2Backing && typeof global.QuietWave2Backing.syncV24 === 'function') {
+        var bCounts = new Array(24).fill(0);
+        visibleRows.forEach(function (r) { var bi = parseInt(r.getAttribute('data-v24-bucket') || '-1', 10); if (bi >= 0 && bi < 24) bCounts[bi] += 1; });
+        global.QuietWave2Backing.syncV24(scope, { visibleRows: visibleRows, totalRows: rows.length, sevFilter: activeCat, query: q, activeBucket: activeBucket, bucketCounts: bCounts });
+      }
     }
     filterBtns.forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -234,6 +239,7 @@
     }
     v24BindRowEvents(scope, rows, copyOut);
     v24BindCopy(scope, rows, scope.querySelector('[data-v24-copy]'), copyOut);
+    applyFilters();
   }
 
   function wireV25(scope) {
@@ -256,8 +262,10 @@
             el.setAttribute('data-span-hot', mine ? '1' : '0');
           }
         });
+        if (global.QuietWave2Backing && typeof global.QuietWave2Backing.syncV25 === 'function') global.QuietWave2Backing.syncV25(scope, grp);
       });
     });
+    if (global.QuietWave2Backing && typeof global.QuietWave2Backing.syncV25 === 'function') global.QuietWave2Backing.syncV25(scope, 'all');
   }
 
   function computeV26(gPct, cPct, floorMo) {
@@ -403,6 +411,9 @@
         setAttrs(cb, { x: boxX.toFixed(1), y: Math.max(20.0, cy - 26).toFixed(1), width: boxW });
         setAttrs(ct, { x: (boxX + 6).toFixed(1), y: Math.max(33.0, cy - 13).toFixed(1) });
         if (ct) ct.textContent = geom.mobile ? 'Crossover (Mo ' + mod.crossover + ')' : 'Break-Even Crossover (Mo ' + mod.crossover + ')';
+      }
+      if (global.QuietWave2Backing && typeof global.QuietWave2Backing.syncV26 === 'function') {
+        global.QuietWave2Backing.syncV26(scope, { growth: g, commit: c, runway: r, runwayB: mod.runB, savings: (scope.querySelector('[data-v26-kpi="savings"]') || {}).textContent, crossoverMonth: mod.crossover, winner: mod.winner, gateState: mod.constraintStatus, seriesA: mod.ptsA, seriesB: mod.ptsB, seriesC: mod.ptsC, capM: 5.20 });
       }
     }
     scope._v26Refresh = update;

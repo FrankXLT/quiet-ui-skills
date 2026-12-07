@@ -13,8 +13,10 @@
   .qe-figure,
   .va-question-brief section[id] { scroll-margin-top: 5.5rem; }
   .va-card-chart-panel { min-inline-size: 0; overflow-x: auto; }
-  .va-card-table-panel { min-inline-size: 0; }
-  .va-card-table-panel[hidden="until-found"] { content-visibility: hidden; block-size: 0; overflow: hidden; }
+  .va-card-table-panel,
+  .va-card-json-panel { min-inline-size: 0; border: 0; padding: 0; margin: 0; background: transparent; }
+  .va-card-table-panel > .va-panel-body,
+  .va-card-json-panel > .va-panel-body { min-inline-size: 0; }
   .va-card-table-panel thead th,
   .va-diverging-matrix thead th { text-transform: none; letter-spacing: 0; font-weight: 700; white-space: normal; }
   .va-figure-scroll > svg.qe-svg-340,
@@ -95,7 +97,8 @@
   .va-action-btn:focus-visible,
   .va-seg-btn:focus-visible,
   .va-footer-link:focus-visible,
-  .va-inline-scope-select:focus-visible,
+  :is(.va-lead-answer, .va-editorial-prose, .va-brief-question) .va-inline-scope-select:focus-visible,
+  select[data-v22-scope-select]:focus-visible,
   .va-hex-tile:focus-visible { outline: 2px solid var(--accent-focal); outline-offset: 2px; }
   .va-card-actions .va-copy-status {
     position: absolute;
@@ -285,7 +288,8 @@
     line-height: 1.62;
     color: var(--text-primary);
   }
-  .va-inline-scope-select {
+  :is(.va-lead-answer, .va-editorial-prose, .va-brief-question) .va-inline-scope-select,
+  select[data-v22-scope-select] {
     font: inherit;
     font-weight: 700;
     color: var(--accent-focal);
@@ -299,7 +303,8 @@
     display: inline;
     vertical-align: baseline;
   }
-  .va-inline-scope-select option { background: var(--bg-surface); color: var(--text-primary); }
+  :is(.va-lead-answer, .va-editorial-prose, .va-brief-question) .va-inline-scope-select option,
+  select[data-v22-scope-select] option { background: var(--bg-surface); color: var(--text-primary); }
   .va-lead-highlight { font-weight: 700; color: var(--text-primary); }
 
   /* Unboxed 3-Number Typographic Callouts */
@@ -394,6 +399,17 @@
 }
 
 @layer utilities {
+  :is(.va-card-table-panel, .va-card-json-panel)[hidden],
+  [hidden="until-found"] {
+    content-visibility: hidden;
+    block-size: 0;
+    min-block-size: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+  }
+  :is(.va-card-table-panel, .va-card-json-panel)[hidden]:not([hidden="until-found"]) { display: none; }
   .va-card-table-panel thead th,
   .va-card-table-panel thead th.num,
   .va-diverging-matrix thead th,
@@ -403,10 +419,12 @@
   .va-card-table-panel tbody th[scope="row"],
   .va-diverging-matrix tbody th[scope="row"] { text-align: start; text-transform: none; font-weight: 600; font-variant-numeric: var(--font-nums); }
   .va-card-table-panel table.booktabs :is(th, td) { padding: 0.35rem 0.5rem; }
-  [data-form-factor="touch"] .va-inline-scope-select { min-block-size: 32px; }
+  [data-form-factor="touch"] :is(.va-lead-answer, .va-editorial-prose, .va-brief-question) .va-inline-scope-select,
+  [data-form-factor="touch"] select[data-v22-scope-select] { min-block-size: 32px; }
   [data-form-factor="touch"] .va-footer-link { min-block-size: 28px; }
   @media (max-width: 480px) {
-    .va-inline-scope-select { min-block-size: 32px; }
+    :is(.va-lead-answer, .va-editorial-prose, .va-brief-question) .va-inline-scope-select,
+    select[data-v22-scope-select] { min-block-size: 32px; }
     .va-footer-link { min-block-size: 28px; }
   }
 }
