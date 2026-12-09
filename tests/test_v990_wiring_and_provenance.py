@@ -131,7 +131,13 @@ class TestV990StaticAndContractGates(unittest.TestCase):
                 res = audit_wiring(fp, schema=sch)
                 self.assertTrue(res["ok"], res["findings"])
                 self.assertEqual(res["findings"], [])
-        frag = compile_spec(REPO_ROOT / "content/corpora/04-civic-finance-and-stem-learning/evidence/v11_treasury_drawdown_plot.json", rigor="L3", medium="m3")
+        v11_spec = REPO_ROOT / "content/corpora/04-civic-finance-and-stem-learning/evidence/v11_treasury_drawdown_plot.json"
+        frag_none = compile_spec(v11_spec, rigor="L3", medium="m3")
+        for marker in ('data-backing-ui="none"', "qe-export-payload", "data-producer"):
+            self.assertIn(marker, frag_none)
+        for forbidden in ("va-connection-receipt", "data-qe-view"):
+            self.assertNotIn(forbidden, frag_none)
+        frag = compile_spec(v11_spec, rigor="L3", medium="m3", backing_ui="tabs")
         for marker in ("va-connection-receipt", 'data-qe-view="plot"', 'data-qe-view="table"', 'data-qe-view="json"', 'data-receipt-field="producer"', 'data-receipt-field="schema"', 'data-receipt-field="wired_inputs"', 'data-receipt-field="freshness_count"', 'hidden="until-found"><div class="va-panel-body"'):
             self.assertIn(marker, frag)
 

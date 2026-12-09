@@ -15,6 +15,10 @@ Declare **`Project Mode: Greenfield | Brownfield Retrofit`** at the top of the P
 | **API & Wire Payloads** | Clean greenfield JSON without legacy keys. | Ignore unrequested legacy wire fields via a strict **Deprecation Blocklist**; evolve shared endpoints strictly additively. |
 | **Routing & Cutover** | Single entry route. | Parallel strangler route (`/v2` or `?ui=quiet`) with bidirectional switch until sign-off. |
 | **CSS Integration** | Single authored `@layer` stack. | Host stylesheets quarantined inside `@import url(...) layer(legacy);` so Quiet UI `@layer` precedence holds without `!important`. |
+| **Card & Backing Chrome** | Default `backing_ui="none"` (`compile_evidence.py` / `wrap_takeaway_card`); opt-in Dev X-Ray (`?quiet_inspect=1`). | **Hard Anti-Retrofit Rule**: NEVER remodel existing or end-user views into `Plot \| Table \| JSON` cards or inject visible `.va-connection-receipt` banners unless explicitly requested (`--backing-ui tabs`). |
+
+> [!IMPORTANT]
+> **Hard Anti-Retrofit Guardrail (Zero-Chrome End-User Default & Opt-In Dev X-Ray)**: AI coding agents applying or upgrading Quiet UI in an application MUST NEVER remodel existing or end-user views into `Plot | Table | JSON` cards or inject visible `.va-connection-receipt` banners unless the user explicitly asks for a multi-view developer/portal card (`--backing-ui tabs` / `backing_ui="tabs"`). Keep `compile_evidence.py` and `wrap_takeaway_card` on their `backing_ui="none"` default (clean end-user visual + headless `data-producer`/`data-schema`/`data-backing-kind`/`qe-export-payload`), use `--backing-ui table` only when users want a clean table toggle (no raw JSON/receipts), and rely on dormant **Dev X-Ray** (`0px` layout shift; toggled via `?quiet_inspect=1`, `Alt+Shift+I`, or Studio `X-Ray` via `window.QuietInspect.register(el, spec)` supporting `dto`, `table`, `markdown`, `form`, and `solver`) for on-demand 4-fact receipt popovers + `Copy Backing`. Behavioral-only **WF-11** (`audit_wiring_contract.py` / `--wiring`) passes with zero errors/warnings on clean `backing_ui="none"` routes.
 
 ---
 

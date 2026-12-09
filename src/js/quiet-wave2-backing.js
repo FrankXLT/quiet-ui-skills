@@ -111,18 +111,43 @@
     var sev = st.sevFilter || 'all';
     var q = String(st.query || '').trim();
     var bkt = st.activeBucket === undefined || st.activeBucket === null || st.activeBucket === '' ? 'all' : String(st.activeBucket);
-    return pushBacking(card, {
+    var res = pushBacking(card, {
+      backing_kind: 'dto',
       headers: ['Window', 'Matched Events', 'Critical', 'Status'],
       rows: rows,
       series: [{ id: 'triage-volume', name: 'Matched Events', data_points: rows.map(function (r) { return { x: r[0], y: Number(r[1]) || 0, critical: Number(r[2]) || 0 }; }) }],
       receipt: {
         producer: '/api/v9/incidents/triage-stream',
         schema: 'urn:quiet-ui:schema:v9:triage-histogram',
+        backing_kind: 'dto',
         wired_inputs: ['severity=' + sev, 'bucket=' + bkt, 'search=' + (q || 'none')],
         freshness: visCount + '/' + totalCount + ' events · live',
         sample_count: rows.length,
       },
     });
+    if (global.QuietInspect) {
+      var tblScope = (root && root.querySelector) ? root : (typeof document !== 'undefined' ? document : null);
+      var tblEl = tblScope ? (tblScope.querySelector('.v24-table-scroll[data-backing-kind="table"]') || tblScope.querySelector('[data-backing-kind="table"]')) : null;
+      if (tblEl) {
+        if (typeof global.QuietInspect.register === 'function' && (visList.length > 0 || visCount === 0)) {
+          var tblDom = tblEl.querySelector('table');
+          var hdrs = tblDom ? Array.prototype.map.call(tblDom.querySelectorAll('thead th'), function (th) { return (th.textContent || '').trim(); }) : [];
+          var visRows = visList.map(function (tr) { return Array.prototype.map.call(tr.cells, function (c) { return (c.textContent || '').trim(); }); });
+          global.QuietInspect.register(tblEl, {
+            kind: 'table',
+            producer: tblEl.getAttribute('data-producer') || '/api/v9/incidents/triage-stream',
+            schema: tblEl.getAttribute('data-schema') || 'urn:quiet-ui:schema:v9:triage-events',
+            wiredInputs: ['severity=' + sev, 'bucket=' + bkt, 'search=' + (q || 'none')],
+            freshness: visCount + '/' + totalCount + ' events · live',
+            sample_count: visCount,
+            headers: hdrs,
+            rows: visRows,
+          });
+        }
+        if (typeof global.QuietInspect.notify === 'function') global.QuietInspect.notify(tblEl);
+      }
+    }
+    return res;
   }
 
   function syncV25(root, spanFilter) {
@@ -132,12 +157,14 @@
     var matched = V25_SPANS.filter(function (row) { return grp === 'all' || row[7] === grp; });
     var rows = matched.map(function (row) { return row.slice(0, 7); });
     return pushBacking(card, {
+      backing_kind: 'table',
       headers: ['Node / Span', 'Dist.', 'Depth', 'Pump Current', 'Span Loss', 'OSNR', 'Status'],
       rows: rows,
       series: [{ id: 'osnr-margin', name: 'Channel OSNR (dB)', data_points: matched.map(function (r) { return { x: parseInt(r[1], 10), y: parseFloat(r[5]), label: r[0] }; }) }],
       receipt: {
         producer: '/api/v9/subsea/bathymetry-spans',
         schema: 'urn:quiet-ui:schema:v9:bathymetry-spans',
+        backing_kind: 'table',
         wired_inputs: ['span_group=' + grp],
         freshness: grp === 'all' ? 'Wet-plant live · 10/10 spans' : 'Filtered span · ' + rows.length + '/10',
         sample_count: rows.length,
@@ -209,7 +236,24 @@
       return ['M' + m, '$' + va.toFixed(2) + 'M', '$' + vb.toFixed(2) + 'M', '$' + vc.toFixed(2) + 'M', headroom];
     });
     var producer = isS53 ? '/api/v9/infra/tradespace-crossover' : '/api/v9/capacity/trade-space';
+    var schema = isS53 ? 'urn:quiet-ui:schema:v9:tradespace-solver' : 'urn:quiet-ui:schema:v9:trade-space';
+    var totB = sB.length > 36 ? Number(Number(sB[36]).toFixed(2)) : null;
+    var headroomVal = totB !== null ? Number((cap - totB).toFixed(2)) : (p.headroom !== undefined ? p.headroom : null);
+    var solver = {
+      inputs: { growth_pct: growth, commit_pct: commit, runway_floor_mo: runway, cap_m: cap },
+      formula: 'spend(m, g, c) = upfront(c) + sum_t(base * (1 + g)^(t/12) * mult(c)); headroom = cap_m - spend_b(36)',
+      outputs: { winner: String(p.winner || ''), crossover_month: p.crossoverMonth !== undefined ? p.crossoverMonth : null, total_b_musd: totB, headroom: headroomVal, runway_b_mo: p.runwayB !== undefined ? Number(p.runwayB) : null, gate_state: String(p.gateState || '') },
+    };
+    if (p.utilization !== undefined) solver.inputs.utilization = p.utilization;
+    if (p.latency_ms !== undefined) solver.outputs.latency_ms = p.latency_ms;
+    var wired = ['growth=' + growth + '%', 'commit=' + commit + '%', 'runway=' + runway + 'mo'];
+    var fresh = 'Solver live · ' + String(p.winner || p.gateState || 'synced');
+    if (global.QuietInspect && typeof global.QuietInspect.register === 'function') {
+      global.QuietInspect.register(card, { kind: 'solver', producer: producer, schema: schema, wiredInputs: wired, freshness: fresh, sample_count: rows.length, inputs: solver.inputs, formula: solver.formula, outputs: solver.outputs });
+    }
     return pushBacking(card, {
+      backing_kind: 'solver',
+      solver: solver,
       headers: ['Checkpoint', 'Option A PayGo', 'Option B Hybrid', 'Option C Colo', 'Cap Headroom (B)'],
       rows: rows,
       series: [
@@ -219,9 +263,10 @@
       ],
       receipt: {
         producer: producer,
-        schema: isS53 ? 'urn:quiet-ui:schema:v9:tradespace-solver' : 'urn:quiet-ui:schema:v9:trade-space',
-        wired_inputs: ['growth=' + growth + '%', 'commit=' + commit + '%', 'runway=' + runway + 'mo'],
-        freshness: 'Solver live · ' + String(p.winner || p.gateState || 'synced'),
+        schema: schema,
+        backing_kind: 'solver',
+        wired_inputs: wired,
+        freshness: fresh,
         sample_count: rows.length,
       },
     });

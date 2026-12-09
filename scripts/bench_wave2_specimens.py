@@ -17,12 +17,28 @@ from src.views.world_wave2_infra_calc import _disp_lbl, _fmt_sav, _v26_chart_svg
 from src.views.world_wave2_ops import build_v23_table_rows, build_v24_histogram_svg, generate_v24_events  # noqa: E402
 
 
-def _wrap_specimen(spec_id: str, schema_mod: str, kicker: str, title: str, badge: str, rigor: str, desc: str, body: str) -> str:
+def _wrap_specimen(
+    spec_id: str,
+    schema_mod: str,
+    kicker: str,
+    title: str,
+    badge: str,
+    rigor: str,
+    desc: str,
+    body: str,
+    backing_kind: str = "dto",
+    producer: str = "",
+    schema: str = "",
+) -> str:
     contract = contract_for_ui_specimen(schema_mod)
+    eff_producer = producer or f"/api/v9/ui/{spec_id}"
+    eff_schema = schema or f"urn:quiet-ui:schema:v9:{schema_mod}"
     return (
         f'<article class="qe-specimen qe-specimen-wide" data-modality="UI" '
         f'data-schema-modality="{schema_mod}" data-rigor="{rigor}">'
-        f'<div class="va-card qe-bench-card" id="{spec_id}">'
+        f'<div class="va-card qe-bench-card" id="{spec_id}" '
+        f'data-backing-ui="tabs" data-backing-kind="{html.escape(backing_kind, quote=True)}" '
+        f'data-producer="{html.escape(eff_producer, quote=True)}" data-schema="{html.escape(eff_schema, quote=True)}">'
         '<div class="qe-fig-hdr"><div>'
         f'<div class="qe-fig-kicker">{kicker}</div>'
         f'<h2 class="qe-fig-title">{title}</h2></div>'
@@ -33,11 +49,25 @@ def _wrap_specimen(spec_id: str, schema_mod: str, kicker: str, title: str, badge
     )
 
 
-def _wrap_3stop_figure(fig_id: str, spec: dict[str, object], svg_html: str, legend_lbl: str, legend: tuple[tuple[str, str], ...]) -> str:
+def _wrap_3stop_figure(
+    fig_id: str,
+    spec: dict[str, object],
+    svg_html: str,
+    legend_lbl: str,
+    legend: tuple[tuple[str, str], ...],
+    backing_kind: str = "dto",
+) -> str:
     leg_html = "".join(f'<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="{t}"></span>{lbl}</span>' for t, lbl in legend)
     inner = f'<div class="w2-svg-box">{svg_html}</div><div class="w2-legend-row" aria-label="{legend_lbl}">{leg_html}</div>'
-    card = wrap_takeaway_card(spec, inner, "plot", fig_id, editorial=False)  # type: ignore[arg-type]
-    return f'<figure class="va-figure-card qe-figure w2-card" id="{fig_id}" data-qe-card="{fig_id}">{card}</figure>'
+    card = wrap_takeaway_card(spec, inner, "plot", fig_id, editorial=False, backing_ui="tabs")  # type: ignore[arg-type]
+    prov = spec.get("provenance") if isinstance(spec.get("provenance"), dict) else {}
+    producer = str(prov.get("producer") or f"bench_wave2:{fig_id}")
+    schema = str(spec.get("$schema") or "urn:quiet-ui:schema:v9:plot")
+    return (
+        f'<figure class="va-figure-card qe-figure w2-card" id="{fig_id}" data-qe-card="{fig_id}" '
+        f'data-backing-ui="tabs" data-backing-kind="{html.escape(backing_kind, quote=True)}" '
+        f'data-producer="{html.escape(producer, quote=True)}" data-schema="{html.escape(schema, quote=True)}">{card}</figure>'
+    )
 
 
 def _specimen_51_diff_gate() -> str:
@@ -71,6 +101,9 @@ def _specimen_51_diff_gate() -> str:
         "UI · Reversible Gate", "L2",
         "Structured before/after config diff highlighting breaking pinning risks, optional unchanged context rows, and a two-step reversible rollout bar.",
         body,
+        backing_kind="table",
+        producer="/api/v9/ops/config-diff",
+        schema="urn:quiet-ui:schema:v9:semantic-diff-gate",
     )
 
 
@@ -167,6 +200,9 @@ def _specimen_52_triage() -> str:
         "UI · Triage Inspector", "L2",
         "Dense tabular event stream paired with category chips, instant text filtering, a synchronized attribute inspector, and empty-state recovery.",
         body,
+        backing_kind="table",
+        producer="/api/v9/ops/triage-events",
+        schema="urn:quiet-ui:schema:v9:telemetry-event",
     )
 
 
@@ -243,6 +279,9 @@ def _specimen_53_tradespace() -> str:
         "UI · Sensitivity Solver", "L2",
         "Three coupled range sliders dynamically updating 36-month cumulative capital trajectories, the break-even crossover marker, and feasibility disposition.",
         body,
+        backing_kind="solver",
+        producer="/api/v9/infra/tradespace-crossover",
+        schema="urn:quiet-ui:schema:v9:tradespace-solver",
     )
 
 

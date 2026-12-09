@@ -3829,6 +3829,124 @@ h1, h2, h3, h4, .wf-title { text-wrap: balance; }
 }
 
 
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Developer Backing Inspector (X-Ray) Overlay & Popover Styles */
+
+@layer evidence {
+  :root[data-quiet-inspect-active="1"] :is(.va-figure-card, .qe-figure, .va-qe-card, .va-schema-form, [data-backing-kind]) { cursor: crosshair; }
+  :root[data-quiet-inspect-active="1"] :is(.va-figure-card, .qe-figure, .va-qe-card, .va-schema-form, [data-backing-kind]):hover {
+    outline: 2px dashed var(--accent-focal); outline-offset: 2px;
+  }
+  :root[data-quiet-inspect-active="1"] [data-xray-selected="1"] { outline: 2px solid var(--accent-focal); outline-offset: 2px; }
+
+  .va-xray-root {
+    position: fixed; inset-block-end: 12px; inset-inline-end: 12px; z-index: 950;
+    display: inline-flex; align-items: center; pointer-events: none;
+  }
+  .va-xray-pill {
+    pointer-events: auto; display: inline-flex; align-items: center; gap: 0.45rem;
+    min-block-size: 32px; min-inline-size: 44px; padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border-strong); border-radius: var(--radius-pill);
+    background: var(--bg-surface); color: var(--text-primary);
+    font-family: var(--font-sans); font-size: max(12px, var(--ts-xs)); font-weight: 600;
+    line-height: 1.25; white-space: nowrap; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16); /* token-exempt */
+  }
+  .va-xray-pill:hover { border-color: var(--accent-focal); background: var(--bg-subtle); }
+  .va-xray-pill:focus-visible, .va-xray-close:focus-visible, .va-xray-copy:focus-visible, .va-xray-code:focus-visible {
+    outline: 2px solid var(--accent-focal); outline-offset: 2px;
+  }
+  .va-xray-dot { inline-size: 8px; block-size: 8px; border-radius: var(--radius-pill); background: var(--status-ok); flex: 0 0 auto; }
+
+  .va-xray-popover {
+    position: fixed; inset: auto; margin: 0; left: var(--va-xray-x, 12px); top: var(--va-xray-y, 12px);
+    z-index: 960; inline-size: min(440px, calc(100dvw - 24px)); max-block-size: min(76dvh, calc(100dvh - 24px));
+    display: none; flex-direction: column; gap: 0.5rem; padding: 0.75rem 0.85rem;
+    border: 1px solid var(--border-strong); border-radius: var(--radius-card);
+    background: var(--bg-surface); color: var(--text-primary); font-family: var(--font-sans);
+    font-size: max(12px, var(--ts-xs)); line-height: 1.4; overflow: hidden;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16); /* token-exempt */
+  }
+  .va-xray-popover:is(:popover-open, .\:popover-open, [data-open="true"]) { display: flex; }
+  .va-xray-popover::backdrop { display: none; background: transparent; }
+
+  .va-xray-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    min-inline-size: 0; padding-bottom: 0.45rem; border-bottom: 1px solid var(--border-hairline);
+  }
+  .va-xray-hdr-main { display: flex; align-items: center; gap: 0.45rem; min-inline-size: 0; flex: 1 1 auto; }
+  .va-xray-badge {
+    flex: 0 0 auto; padding: 0.15rem 0.5rem; border-radius: var(--radius-sm);
+    border: 1px solid var(--accent-focal); background: var(--bg-subtle);
+    color: var(--accent-focal); font-size: max(12px, var(--ts-xs)); font-weight: 700; white-space: nowrap;
+  }
+  .va-xray-title-wrap { display: flex; flex-direction: column; min-inline-size: 0; }
+  .va-xray-kicker { font-size: max(12px, var(--ts-xs)); font-weight: 600; color: var(--text-muted); line-height: 1.2; }
+  .va-xray-title {
+    margin: 0; font-size: var(--ts-sm); font-weight: 700; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .va-xray-close {
+    flex: 0 0 auto; min-inline-size: 28px; min-block-size: 28px; padding: 0.2rem 0.45rem;
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-subtle);
+    color: var(--text-primary); font-size: max(12px, var(--ts-xs)); font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .va-xray-close:hover, .va-xray-copy:hover { border-color: var(--accent-focal); background: var(--bg-canvas); }
+
+  .va-xray-receipt {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem 0.65rem;
+    margin: 0; padding: 0.45rem 0.55rem; background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline); border-radius: var(--radius-sm);
+  }
+  .va-xray-receipt > div { display: flex; flex-direction: column; gap: 0.1rem; min-inline-size: 0; }
+  .va-xray-receipt dt { margin: 0; font-size: max(12px, var(--ts-xs)); font-weight: 600; color: var(--text-secondary); }
+  .va-xray-receipt dd {
+    margin: 0; font-family: var(--font-mono); font-size: max(12px, var(--ts-xs));
+    color: var(--text-primary); overflow-wrap: anywhere;
+  }
+  .va-xray-code {
+    margin: 0; flex: 1 1 auto; min-block-size: 84px; max-block-size: 36dvh; overflow: auto;
+    padding: 0.55rem 0.65rem; background: var(--bg-canvas); border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: max(12px, var(--ts-xs));
+    line-height: 1.45; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2;
+  }
+  .va-xray-code code { display: block; font: inherit; color: inherit; background: transparent; white-space: inherit; overflow-wrap: inherit; }
+
+  .va-xray-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    padding-top: 0.35rem; border-top: 1px solid var(--border-hairline);
+  }
+  .va-xray-copy {
+    min-block-size: 32px; padding: 0.25rem 0.7rem; border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--text-primary);
+    font-size: max(12px, var(--ts-xs)); font-weight: 600; cursor: pointer;
+  }
+  .va-xray-status { font-size: max(12px, var(--ts-xs)); font-weight: 600; color: var(--status-ok); text-align: end; }
+  .va-xray-status[data-state="warn"] { color: var(--status-warn); }
+
+  :root[data-effective-nav="n4"] .va-xray-root, :root:not([data-effective-nav]) body:has(.va-shell-bottomdock) .va-xray-root { inset-block-end: 68px; }
+  @media (max-width: 700px), (pointer: coarse) {
+    .va-xray-pill, .va-xray-close, .va-xray-copy { min-block-size: var(--res-touch-min, 44px); min-inline-size: var(--res-touch-min, 44px); }
+  }
+  @media (max-width: 520px) {
+    .va-xray-receipt { grid-template-columns: minmax(0, 1fr); }
+    .va-xray-popover { left: 12px; right: 12px; top: auto; bottom: 64px; inline-size: auto; max-block-size: calc(100dvh - 84px); }
+    :root[data-effective-nav="n4"] .va-xray-popover, :root:not([data-effective-nav]) body:has(.va-shell-bottomdock) .va-xray-popover {
+      bottom: 118px; max-block-size: calc(100dvh - 136px);
+    }
+  }
+}
+
+@layer utilities {
+  @media print {
+    .va-xray-root, .va-xray-pill, .va-xray-popover { display: none; }
+    :root[data-quiet-inspect-active="1"] :is(.va-figure-card, .qe-figure, .va-qe-card, .va-schema-form, [data-backing-kind]),
+    :root[data-quiet-inspect-active="1"] [data-xray-selected="1"] { outline: none; }
+  }
+}
+
+
 @layer shell {
 /* Unified Hairline M3 Multi-Pane Workbench ([Left | Center | Right]) */
   .va-workbench-panes {

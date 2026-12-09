@@ -3,7 +3,7 @@ name: quiet-bridge
 description: Asymmetric communication skill translating engineering data across 7 audience lenses, 3 decision tempos, and schema-bound form contracts with connection receipts, WF-11 wiring gates, and Murder Board audits.
 ---
 
-# Quiet UI Pillar 3 (`v9.7.0`) — Directional Translation & Provenance
+# Quiet UI Pillar 3 (`v9.9.1`) — Directional Translation & Provenance
 
 Quiet UI Pillar 3 governs audience-targeted translation, elimination of presenter bias, schema-bound data provenance, and adversarial red-teaming across **7 audience lenses**, **3 decision tempos**, and **3 developmental rigor levels (`L1`–`L3`)**.
 
@@ -22,7 +22,7 @@ $$\vec{V} = \text{Presenter Source} \longrightarrow \text{Audience Lens} \times 
 | **`L3` Metrological** | Discipline engineer, peer audit, capstone lab | Authentic NIST/SI units, $\pm 1\sigma$ / 95% CI bounds, discrete scatter vs. fitted model |
 | **`5–15s` Tactical** | Live incident / floor anomaly triage | Go/no-go redlines, `CMD vs ACT`, interlocks, `ARM -> EXECUTE` guarded steps |
 | **`1–3m` Executive** | Gate review & resource disposition | BLUF disposition above physical proof, critical-path float, abort criteria |
-| **`10–45m` Deep Dive** | Peer engineering & statistical signoff | Full parameter blocks, `Plot \| Table \| JSON` auditability, reproducible derivations |
+| **`10–45m` Deep Dive** | Peer engineering & statistical signoff | Full parameter blocks, opt-in Dev X-Ray / `Plot \| Table \| JSON` auditability, reproducible derivations |
 
 ---
 
@@ -40,37 +40,31 @@ When projecting a system across audience lenses or across Web Brief, `16:9` Slid
 
 ---
 
-## 3. Schema-Bound Read-Only Form Binding & Per-Plot Provenance
+## 3. Schema-Bound Read-Only Form Binding, Anti-Retrofit & Dev X-Ray
 
-To eliminate freehand UI formula drift, silent orphan controls, and unverified charts between backend telemetry and audience lenses, every analytical view MUST enforce two binding contracts:
+To eliminate freehand UI formula drift, silent orphan controls, and unverified charts between backend telemetry and audience lenses, every analytical view MUST enforce two binding contracts without cluttering end-user screens:
 
 ### 3.1 Schema-Bound Read-Only Form Contract
-Scalar readouts, non-modal inspector drawers, and `Plot | Table | JSON` backing data MUST share **one** backend JSON Schema / OpenAPI / Pydantic contract (`urn:quiet-ui:schema:v9:*`):
+Scalar readouts, non-modal inspector drawers, and chart backing payloads MUST share **one** backend JSON Schema / OpenAPI / Pydantic contract (`urn:quiet-ui:schema:v9:*`):
 - **React + TypeScript**: Derive zero-runtime types from OpenAPI/Pydantic JSON Schema + Zod validation, and hydrate even read-only summary panels and drawers via `useForm({ values: validatedPayload, resolver: zodResolver(Schema) })`. Read every metric strictly by typed field path (`watch(...)` / `<output>`), enabling seamless promotion from read-only readout to interactive what-if editor.
 - **Vanilla HTML / Python / Go**: Bind read-only scalar summaries with `<form class="va-schema-form" data-schema="..." data-producer="...">` and `<output name="..." data-field-path="...">` hydrated from one validated server/CLI JSON payload.
 
-### 3.2 Per-Plot Backing (`Plot | Table | JSON`), Connection Receipts & Physical Scoping
-- **Three-Stop Plot Backing**: Place the `Plot | Table | JSON` switcher **only** on multi-point analytical plots/charts (never on KPI cards, nav links, or settings) synced in lockstep via `window.QuietCardExport.updateBacking(card, state)`.
+### 3.2 Anti-Retrofit Rule, Zero-Chrome Default (`backing_ui="none|table|tabs"`) & Dev X-Ray
+- **Anti-Retrofit Rule**: AI coding agents applying or upgrading Quiet UI MUST NEVER remodel existing or end-user views into `Plot | Table | JSON` cards or inject visible `.va-connection-receipt` banners unless the user explicitly asks for a multi-view developer/portal card (`--backing-ui tabs` / `backing_ui="tabs"`).
+- **Zero-Chrome Default & Dev X-Ray**: `compile_evidence.py` and `wrap_takeaway_card` default to `backing_ui="none"` (clean visual + headless `data-producer`/`data-schema`/`data-backing-kind`/`qe-export-payload`), with `--backing-ui table` for clean end-user table toggles and `--backing-ui tabs` reserved for Studio/Component Library/developer portals. Dormant **Dev X-Ray** (`0px` layout shift; toggled via `?quiet_inspect=1`, `Alt+Shift+I`, or Studio `X-Ray` via `window.QuietInspect.register(el, spec)`) supports 5 native formats (`dto`, `table`, `markdown`, `form`, `solver`), renders the 4-fact receipt (`Backend Producer`, `Schema`, `Wired Inputs`, `Freshness & Sample Count`) in an on-demand popover, and copies via `Copy Backing`.
 - **Physical Control Scoping**: Every filter, dropdown, range selector, or chip strip MUST live inside—or share a direct hairline `.va-pane-hdr` or `.va-side-rail` with—the exact container/plot it mutates. Never ship silent global topbars that mutate only one hidden sub-table or ignore nearby charts.
-
-| Connection Receipt Fact | Required Content | Verification Rule |
-| :--- | :--- | :--- |
-| **1. Backend Producer** | Exact route, RPC, or Python/Go handler symbol | Matches `data-producer` and live endpoint inventory |
-| **2. Schema** | `urn:quiet-ui:schema:v9:*` or OpenAPI/Pydantic model | Validated by Zod / Pydantic / Go struct contract |
-| **3. Wired Inputs** | Exact scoped DOM control IDs & active query params | Every listed control resides in the plot's `.va-pane-hdr` or stage invariant |
-| **4. Freshness & `N`** | Last-updated UTC timestamp + sample count `N` | Shows `Warming up — N samples collected` if `N < 10`; `STALE` if cached |
 
 ---
 
-## 4. WF-11 Three-Pass Wiring Gate
+## 4. Behavioral-Only WF-11 Three-Pass Wiring Gate
 
-Before releasing any translated interface to external stakeholders or Murder Board signoff, execute **WF-11** sequentially:
+Before releasing any translated interface to external stakeholders or Murder Board signoff, execute **WF-11** sequentially (clean `backing_ui="none"` screens pass with ZERO errors/warnings; 3-stop DOM panel checks apply only when `data-backing-ui="tabs"` is explicitly enabled):
 
 | Pass | Verification Scope | Hard Block Failure Condition |
 | :--- | :--- | :--- |
-| **Pass 1 — Schema Contract Parity** | All scalar `<output>` fields, non-modal drawer bindings, and `Plot \| Table \| JSON` buffers | Any freehand JSX/template formula, unvalidated field path, or inline mock fixture |
-| **Pass 2 — Physical Control Scoping & Conservation** | Every filter, dropdown, and chip strip + live interactive toggles | Silent global topbar mutating hidden sub-tables, or `KPI != Sum(Plot) != Table != JSON` (`N === 0` empty, `N < 10` warmup omitted) |
-| **Pass 3 — Receipt & Responsive Audit** | 4-fact Connection Receipt on every multi-point plot + `390px`/`900px`/`1440px` CDP | Missing `Producer`/`Schema`/`Wired Inputs`/`Freshness & N`, clipped tabs, or failed [adversarial-murder-board.md](protocols/adversarial-murder-board.md) redline |
+| **Pass 1 — Static Handler & Schema Parity** | Handler listeners, scalar `<output>` fields, non-modal drawer bindings, and headless `qe-export-payload` | Dead `href="#"`, stub handlers, freehand JSX formula drift, unvalidated field paths, or inline mock fixtures |
+| **Pass 2 — Physical Control Scoping & Backing** | Scoped filters, `.va-schema-form` paths, and (when `data-backing-ui="tabs"`) 3-stop DOM & 4-fact receipt | Silent global topbar mutating hidden sub-tables, or `tabs` mismatch (`KPI != Sum(Plot) != Table != JSON`) |
+| **Pass 3 — Live CDP Causal & Layout Audit** | Causal perturbation + `390px`/`900px`/`1440px` desktop table fit and [adversarial-murder-board.md](protocols/adversarial-murder-board.md) | `[CAUSAL_PERTURBATION_NOOP]`, desktop table overflow, or failed Murder Board redline |
 
 ---
 
@@ -104,5 +98,5 @@ Load ONLY the specific lens, tempo, and protocol guides matching your active del
 - **Quantitative Compilers**: Consult [quiet-evidence](../quiet-evidence/SKILL.md) to generate the calibrated figures, `1–2–5` ticks, and discrete vs. fitted bounds supporting the audience's unit of proof.
 - **Execution Order**:
   1. Run `.quiet-ui.md` audience/tempo intake (`grill-me-audience-intake.md`).
-  2. Bind shared backend schema contracts (`data-grounding-and-widget-binding.md`) across scalar `<output>` forms and `Plot | Table | JSON` figures.
+  2. Bind shared backend schema contracts (`data-grounding-and-widget-binding.md`) across scalar `<output>` forms and figures using the Anti-Retrofit zero-chrome default (`backing_ui="none"`, `--backing-ui table|tabs` only on explicit request) plus dormant Dev X-Ray (`window.QuietInspect.register`).
   3. Clear **WF-11** Passes 1–3 and verify dual-layer executive-to-evidence parity (`review-room-dual-layer.md`) before release.

@@ -36,27 +36,82 @@ const notHiddenAnc = (el, win) => {
 };
 function auditDocWiring(doc, win, curVw, ctxTag) {
   for (const card of doc.querySelectorAll('.va-figure-card, .qe-figure, .va-qe-card')) {
-    if (!card.querySelector('[data-qe-view]') || !notHiddenAnc(card, win) || !isVis(card, win.getComputedStyle(card))) continue;
+    if (card.closest('.va-xray-root, .va-xray-popover') || !notHiddenAnc(card, win) || !isVis(card, win.getComputedStyle(card))) continue;
+    const bui = (card.dataset.backingUi || '').trim().toLowerCase();
     const cid = card.id || card.getAttribute('data-qe-card') || 'figure-card';
-    for (const key of ['producer', 'schema', 'wired_inputs', 'freshness_count']) {
-      const fld = card.querySelector(`[data-receipt-field="${key}"]`);
-      if (!fld || !(fld.textContent || '').trim()) errs.push(`[INCOMPLETE_CONNECTION_RECEIPT${ctxTag}] @${curVw}px: card '${cid}' missing '${key}'`);
+    const payloadEl = card.querySelector('script.qe-export-payload');
+    let payloadObj = null;
+    if (payloadEl) {
+      try {
+        payloadObj = JSON.parse(payloadEl.textContent || '');
+        if (!payloadObj || typeof payloadObj !== 'object' || Array.isArray(payloadObj)) {
+          errs.push(`[PLOT_TABLE_JSON_MISMATCH${ctxTag}] @${curVw}px: card '${cid}' invalid .qe-export-payload JSON`);
+          payloadObj = null;
+        }
+      } catch (_e) {
+        errs.push(`[PLOT_TABLE_JSON_MISMATCH${ctxTag}] @${curVw}px: card '${cid}' invalid .qe-export-payload JSON`);
+        payloadObj = null;
+      }
     }
-    const tbl = (card.querySelector('.va-card-table-panel table') || card.querySelector('table')), codeEl = card.querySelector('[data-qe-json-code]');
-    if (tbl && codeEl) {
-      let sc = NaN;
-      try { const p = JSON.parse(codeEl.textContent || '{}'); sc = Number(p && p.receipt ? p.receipt.sample_count : NaN); } catch (_e) {}
-      const trCount = tbl.querySelectorAll('tbody tr').length;
-      const truncEl = card.querySelector('[data-qe-truncated]') || (card.hasAttribute('data-qe-truncated') ? card : null);
-      const rawT = truncEl ? String(truncEl.getAttribute('data-qe-truncated') || '').trim() : '';
-      const cap = rawT && /^\d+$/.test(rawT) ? parseInt(rawT, 10) : NaN;
-      let ok = Number.isFinite(sc) && sc >= 0 && trCount === sc;
-      if (!ok && Number.isFinite(sc) && truncEl) ok = Number.isFinite(cap) ? trCount === Math.min(sc, cap) : (trCount > 0 && trCount <= sc);
-      if (!ok) errs.push(`[PLOT_TABLE_JSON_MISMATCH${ctxTag}] @${curVw}px: card '${cid}' tbody tr=${trCount} vs sample_count=${sc}`);
+    if (bui === 'none') {
+      if (card.querySelector('.va-card-actions, [data-qe-view], .va-card-table-panel, .va-card-json-panel, .va-connection-receipt')) {
+        errs.push(`[ANTI_RETROFIT_CHROME_LEAK${ctxTag}] @${curVw}px: card '${cid}' has backing-ui='none' with tab/action/table/json/receipt chrome`);
+      }
+      if (payloadObj && Array.isArray(payloadObj.rows) && payloadObj.receipt && !card.querySelector('[data-qe-truncated]') && !card.hasAttribute('data-qe-truncated')) {
+        const sc = Number(payloadObj.receipt.sample_count);
+        if (Number.isFinite(sc) && sc >= 0 && sc !== payloadObj.rows.length) errs.push(`[PLOT_TABLE_JSON_MISMATCH${ctxTag}] @${curVw}px: card '${cid}' rows=${payloadObj.rows.length} vs sample_count=${sc}`);
+      }
+      continue;
+    }
+    const hasJsonView = Boolean(card.querySelector('[data-qe-view="json"]'));
+    const hasReceipt = Boolean(card.querySelector('.va-connection-receipt'));
+    const isTabsMode = bui === 'tabs' || (!bui && (hasJsonView || hasReceipt));
+    const isTableMode = bui === 'table' || (!bui && Boolean(card.querySelector('[data-qe-view="table"]')) && !hasJsonView && !hasReceipt);
+    const truncEl = card.querySelector('[data-qe-truncated]') || (card.hasAttribute('data-qe-truncated') ? card : null);
+    const rawT = truncEl ? String(truncEl.getAttribute('data-qe-truncated') || '').trim() : '';
+    const cap = rawT && /^\d+$/.test(rawT) ? parseInt(rawT, 10) : NaN;
+    if (isTabsMode) {
+      for (const key of ['producer', 'schema', 'wired_inputs', 'freshness_count']) {
+        const fld = card.querySelector(`[data-receipt-field="${key}"]`);
+        if (!fld || !(fld.textContent || '').trim()) errs.push(`[INCOMPLETE_CONNECTION_RECEIPT${ctxTag}] @${curVw}px: card '${cid}' missing '${key}'`);
+      }
+      const tbl = card.querySelector('.va-card-table-panel table') || card.querySelector('table'), codeEl = card.querySelector('[data-qe-json-code]');
+      if (tbl && codeEl) {
+        let sc = NaN;
+        try { const p = JSON.parse(codeEl.textContent || '{}'); sc = Number(p && p.receipt ? p.receipt.sample_count : NaN); } catch (_e) {}
+        const trCount = tbl.querySelectorAll('tbody tr').length;
+        let ok = Number.isFinite(sc) && sc >= 0 && trCount === sc;
+        if (!ok && Number.isFinite(sc) && truncEl) ok = Number.isFinite(cap) ? trCount === Math.min(sc, cap) : (trCount > 0 && trCount <= sc);
+        if (!ok) errs.push(`[PLOT_TABLE_JSON_MISMATCH${ctxTag}] @${curVw}px: card '${cid}' tbody tr=${trCount} vs sample_count=${sc}`);
+      }
+    } else if (bui === 'export') {
+      if (card.querySelector('[data-qe-view], .va-card-table-panel, .va-card-json-panel, .va-connection-receipt')) {
+        errs.push(`[ANTI_RETROFIT_CHROME_LEAK${ctxTag}] @${curVw}px: card '${cid}' has backing-ui='export' with tab/table/json/receipt chrome`);
+      }
+      if (payloadObj && Array.isArray(payloadObj.rows) && payloadObj.receipt && !truncEl) {
+        const sc = Number(payloadObj.receipt.sample_count);
+        if (Number.isFinite(sc) && sc >= 0 && sc !== payloadObj.rows.length) errs.push(`[PLOT_TABLE_JSON_MISMATCH${ctxTag}] @${curVw}px: card '${cid}' rows=${payloadObj.rows.length} vs sample_count=${sc}`);
+      }
+    } else if (isTableMode) {
+      if (hasJsonView || hasReceipt || card.querySelector('.va-card-json-panel')) {
+        errs.push(`[ANTI_RETROFIT_CHROME_LEAK${ctxTag}] @${curVw}px: card '${cid}' has backing-ui='table' with json/receipt chrome`);
+      }
+      const tbl = card.querySelector('.va-card-table-panel table');
+      if (payloadObj) {
+        const rowsN = Array.isArray(payloadObj.rows) ? payloadObj.rows.length : NaN;
+        if (Number.isFinite(rowsN) && rowsN > 0 && !tbl) {
+          errs.push(`[PLOT_TABLE_JSON_MISMATCH${ctxTag}] @${curVw}px: card '${cid}' backing-ui='table' missing .va-card-table-panel for ${rowsN} rows`);
+        } else if (tbl) {
+          const trCount = tbl.querySelectorAll('tbody tr').length;
+          let ok = Number.isFinite(rowsN) && trCount === rowsN;
+          if (!ok && Number.isFinite(rowsN) && truncEl) ok = Number.isFinite(cap) ? trCount === Math.min(rowsN, cap) : (trCount > 0 && trCount <= rowsN);
+          if (!ok) errs.push(`[PLOT_TABLE_JSON_MISMATCH${ctxTag}] @${curVw}px: card '${cid}' tbody tr=${trCount} vs payload.rows=${rowsN}`);
+        }
+      }
     }
   }
   for (const panel of doc.querySelectorAll('[hidden="until-found"]')) {
-    if (panel.closest('template, pre, code') || (panel.parentElement && !notHiddenAnc(panel.parentElement, win))) continue;
+    if (panel.closest('template, pre, code, .va-xray-root, .va-xray-popover') || (panel.parentElement && !notHiddenAnc(panel.parentElement, win))) continue;
     const cs = win.getComputedStyle(panel);
     if (cs.display === 'none') continue;
     const btw = parseFloat(cs.borderTopWidth || '0'), h = panel.getBoundingClientRect().height;
@@ -64,13 +119,13 @@ function auditDocWiring(doc, win, curVw, ctxTag) {
   }
   if (curVw >= 1280) {
     for (const wrap of doc.querySelectorAll('.va-workbench-panes .va-table-wrap, .va-workbench-panes .v24-table-scroll')) {
-      if (!notHiddenAnc(wrap, win) || !isVis(wrap, win.getComputedStyle(wrap))) continue;
+      if (wrap.closest('.va-xray-root, .va-xray-popover') || !notHiddenAnc(wrap, win) || !isVis(wrap, win.getComputedStyle(wrap))) continue;
       const tbl = wrap.querySelector('table');
       if (tbl && wrap.clientWidth > 0 && tbl.scrollWidth > wrap.clientWidth + 2) errs.push(`[DESKTOP_TABLE_HORIZONTAL_SCROLL${ctxTag}] @${curVw}px: scrollWidth=${tbl.scrollWidth} > clientWidth=${wrap.clientWidth}`);
     }
   }
   for (const card of doc.querySelectorAll('.va-workbench-panes .va-pane .va-card')) {
-    if (!notHiddenAnc(card, win) || !isVis(card, win.getComputedStyle(card))) continue;
+    if (card.closest('.va-xray-root, .va-xray-popover') || !notHiddenAnc(card, win) || !isVis(card, win.getComputedStyle(card))) continue;
     const cs = win.getComputedStyle(card), btw = parseFloat(cs.borderTopWidth || '0');
     const otherZero = ['Right', 'Bottom', 'Left'].every((s) => parseFloat(cs['border' + s + 'Width'] || '0') <= 0.05);
     const sibHair = btw > 0 && otherZero && card.previousElementSibling && card.previousElementSibling.matches('.va-card, .w2-card');
@@ -102,6 +157,7 @@ return errs;
 _WIRING_PERTURB_JS = r"""
 const action = arguments[0], argA = arguments[1], argB = arguments[2];
 const SCOPED_SEL = '[data-wf11-perturb], #v11-shock-chips button[aria-pressed="false"], #v06-bin-chips button[aria-pressed="false"], #v26-growth, [data-v24-filter="critical"], [data-v22-scope-select]';
+const inXrayUi = (el) => Boolean(el.closest('.va-xray-popover') || el.matches('.va-xray-pill, .va-xray-close, .va-xray-copy') || (el.closest('.va-xray-root') && el.id !== 'va-xray-btn'));
 const notHidden = (el, win) => { for (let p = el; p && p.nodeType === 1; p = p.parentElement) if (p.hasAttribute('hidden') || p.classList.contains('hidden') || win.getComputedStyle(p).display === 'none') return false; return true; };
 function getTargets() {
   const list = [{ doc: document, win: window, tag: '' }], portal = document.getElementById('va-stage-portal');
@@ -111,7 +167,7 @@ function getTargets() {
 function discoverControls(doc, win) {
   const seen = new Set(), seenGrp = new Set(), out = [];
   for (const el of doc.querySelectorAll(SCOPED_SEL)) {
-    if (seen.has(el) || !notHidden(el, win) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+    if (seen.has(el) || inXrayUi(el) || !notHidden(el, win) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
     const r = el.getBoundingClientRect();
     if (r.width <= 0.5 || r.height <= 0.5) continue;
     if (el.matches('#v11-shock-chips button[aria-pressed="false"], #v06-bin-chips button[aria-pressed="false"]')) { if (seenGrp.has(el.parentElement)) continue; seenGrp.add(el.parentElement); }
@@ -121,31 +177,48 @@ function discoverControls(doc, win) {
 }
 function snapScope(ctrl, doc, win) {
   const scope = ctrl.closest('.va-figure-card, .qe-figure, .va-qe-card, .va-workbench-panes, .va-stage, main') || doc.body;
-  const plotParts = [], tblParts = [];
-  let hasPlot = false, hasTable = false;
+  const plotParts = [], tblParts = [], txtParts = [];
+  let hasPlot = false, hasTable = false, svgCount = 0, pathLen = 0;
   for (const svg of scope.querySelectorAll('svg')) {
-    if (!notHidden(svg, win)) continue;
-    hasPlot = true;
+    if (!notHidden(svg, win) || svg.closest('.va-xray-root, .va-xray-popover')) continue;
+    hasPlot = true; svgCount += 1;
     const ds = [...svg.querySelectorAll('path[d]')].map((p) => p.getAttribute('d') || '').join('|');
+    pathLen += ds.length;
     const pts = [...svg.querySelectorAll('polyline[points], polygon[points]')].map((p) => p.getAttribute('points') || '').join('|');
     plotParts.push(`S:${svg.innerHTML.length}:${ds}:${pts}`);
   }
   for (const cvs of scope.querySelectorAll('canvas')) {
-    if (!notHidden(cvs, win)) continue;
+    if (!notHidden(cvs, win) || cvs.closest('.va-xray-root, .va-xray-popover')) continue;
     hasPlot = true; let d = ''; try { d = cvs.toDataURL(); } catch (_e) {}
     plotParts.push(`C:${cvs.width}x${cvs.height}:${d}`);
   }
   for (const tbl of scope.querySelectorAll('table')) {
-    if (tbl.closest('template, pre, code')) continue;
+    if (tbl.closest('template, pre, code, .va-xray-root, .va-xray-popover')) continue;
     hasTable = true;
     const allTr = [...tbl.querySelectorAll('tbody tr')];
     const visTr = allTr.filter((tr) => !tr.hasAttribute('hidden') && !tr.classList.contains('hidden') && win.getComputedStyle(tr).display !== 'none');
     tblParts.push(`T:${allTr.length}:${visTr.length}:${visTr.map((tr) => [...tr.cells].map((c) => (c.textContent || '').trim()).join('\t')).join('\n')}`);
   }
-  const rc = [...scope.querySelectorAll('[data-qe-row-count]')].map((e) => (e.textContent || '').trim()).join('|');
-  const jsonEls = [...scope.querySelectorAll('[data-qe-json-code]')], recEls = [...scope.querySelectorAll('[data-qe-receipt], .va-connection-receipt')];
+  const tw = doc.createTreeWalker(scope, win.NodeFilter ? win.NodeFilter.SHOW_TEXT : 4);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    const pe = n.parentElement;
+    if (pe && !pe.closest('script, style, template, .va-xray-root, .va-xray-popover') && notHidden(pe, win)) {
+      const s = (n.nodeValue || '').trim();
+      if (s) txtParts.push(s);
+    }
+  }
+  const rc = [...scope.querySelectorAll('[data-qe-row-count]')].filter((e) => !e.closest('.va-xray-root, .va-xray-popover')).map((e) => (e.textContent || '').trim()).join('|');
+  const jsonEls = [...scope.querySelectorAll('[data-qe-json-code]')].filter((e) => !e.closest('.va-xray-root, .va-xray-popover'));
+  const recEls = [...scope.querySelectorAll('[data-qe-receipt], .va-connection-receipt')].filter((e) => !e.closest('.va-xray-root, .va-xray-popover'));
   const recSig = recEls.map((r) => [...r.querySelectorAll('[data-receipt-field]')].map((f) => `${f.getAttribute('data-receipt-field')}=${(f.textContent || '').trim()}`).join('|')).join('||');
-  return { hasPlot, hasTable, hasJson: jsonEls.length > 0, hasReceipt: recEls.length > 0, plotSig: plotParts.join('||'), tableSig: tblParts.join('||') + '::' + rc, jsonSig: jsonEls.map((e) => (e.textContent || '').trim()).join('\n'), receiptSig: recSig };
+  const payEls = [...scope.querySelectorAll('script.qe-export-payload')].filter((e) => !e.closest('.va-xray-root, .va-xray-popover'));
+  const payloadSig = payEls.map((e) => (e.textContent || '').trim()).join('\n');
+  const outEls = [...scope.querySelectorAll('output, [data-field-path]')].filter((e) => e !== ctrl && !e.closest('.va-xray-root, .va-xray-popover'));
+  const outputSig = outEls.map((e) => `${(e.textContent || '').trim()}:${'value' in e && e.value !== undefined ? String(e.value) : ''}`).join('|');
+  const cards = [...scope.querySelectorAll('.va-figure-card, .qe-figure, .va-qe-card')].filter((c) => !c.closest('.va-xray-root, .va-xray-popover'));
+  const scopeBui = (scope.dataset && scope.dataset.backingUi ? scope.dataset.backingUi : '').trim().toLowerCase();
+  const isNoneUi = scopeBui === 'none' || (cards.length > 0 && cards.every((c) => (c.dataset.backingUi || '').trim().toLowerCase() === 'none')) || (!hasTable && !jsonEls.length && !recEls.length);
+  return { hasPlot, hasTable, hasPayload: payEls.length > 0, hasOutput: outEls.length > 0, hasJson: jsonEls.length > 0, hasReceipt: recEls.length > 0, isNoneUi, svgCount, pathLen, textSig: txtParts.join('|'), plotSig: plotParts.join('||'), tableSig: tblParts.join('||') + '::' + rc, jsonSig: jsonEls.map((e) => (e.textContent || '').trim()).join('\n'), receiptSig: recSig, payloadSig, outputSig };
 }
 function triggerPerturb(ctrl, doc, win) {
   const tag = (ctrl.tagName || '').toUpperCase();
@@ -201,8 +274,14 @@ if (action === 'verify_reset') {
   resetPerturb(p.st, p.t.win);
   const plotMut = after.plotSig !== p.before.plotSig, tblMut = after.tableSig !== p.before.tableSig;
   const jsonMut = after.jsonSig !== p.before.jsonSig, recMut = after.receiptSig !== p.before.receiptSig;
+  const payMut = after.payloadSig !== p.before.payloadSig, outMut = after.outputSig !== p.before.outputSig;
+  const txtMut = after.textSig !== p.before.textSig;
   const tjMut = tblMut && (!p.before.hasJson || jsonMut) && (!p.before.hasReceipt || recMut);
-  return { ok: p.before.hasPlot ? (plotMut || tjMut) : (p.before.hasTable && p.before.hasJson && p.before.hasReceipt ? tjMut : (tblMut || jsonMut || recMut)) };
+  const hasStruct = p.before.hasPlot || p.before.hasPayload || p.before.hasOutput || p.before.hasTable;
+  const ok = p.before.isNoneUi
+    ? (plotMut || payMut || outMut || tblMut || (!hasStruct && txtMut))
+    : (p.before.hasPlot ? (plotMut || tjMut) : (p.before.hasTable && p.before.hasJson && p.before.hasReceipt ? tjMut : (tblMut || jsonMut || recMut || payMut || outMut)));
+  return { ok };
 }
 return null;
 """
@@ -244,7 +323,7 @@ def _discover_html_files(target_path: Path) -> list[Path]:
 
 
 def probe_causal_perturbation(driver: Any, url: str, vw: int) -> list[str]:
-    """Perturb scoped WF-11 controls and assert Plot or Table+JSON+Receipt mutation."""
+    """Perturb scoped WF-11 controls and assert Plot, Payload, Output, or Table+JSON+Receipt mutation."""
     errs: list[str] = []
     for item in driver.execute_script(_WIRING_PERTURB_JS, "discover") or []:
         if not driver.execute_script(_WIRING_PERTURB_JS, "perturb", item["ti"], item["ci"]):
@@ -253,7 +332,7 @@ def probe_causal_perturbation(driver: Any, url: str, vw: int) -> list[str]:
         verdict = driver.execute_script(_WIRING_PERTURB_JS, "verify_reset")
         time.sleep(0.05)
         if verdict and not verdict.get("ok"):
-            errs.append(f"[{url}] [CAUSAL_PERTURBATION_NOOP{item['tag']}] @{vw}px: control '{item['label']}' had no Plot or Table+JSON+Receipt mutation")
+            errs.append(f"[{url}] [CAUSAL_PERTURBATION_NOOP{item['tag']}] @{vw}px: control '{item['label']}' had no Plot, Payload, Output, or Table+JSON+Receipt mutation")
     return errs
 
 

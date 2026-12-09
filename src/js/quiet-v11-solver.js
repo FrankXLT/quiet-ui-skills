@@ -129,12 +129,15 @@
       if (global.QuietEChartsAdapter && typeof global.QuietEChartsAdapter.refresh === 'function') global.QuietEChartsAdapter.refresh(doc);
     } catch (_err) {}
   }
-  function syncCardExport(card, defaultHeaders, rows, seriesId, seriesName, pts, receipt) {
+  function syncCardExport(card, defaultHeaders, rows, seriesId, seriesName, pts, receipt, extra) {
     if (!card || !global.QuietCardExport || typeof global.QuietCardExport.updateBacking !== 'function') return;
     var prev = global.QuietCardExport.parsePayload ? (global.QuietCardExport.parsePayload(card) || {}) : {};
     var headers = Array.isArray(prev.headers) && prev.headers.length ? prev.headers : defaultHeaders;
     var series = [{ id: seriesId, name: seriesName, data_points: pts.map(function (p) { return { x: p.x, y: p.y, u_y: p.u }; }) }];
-    global.QuietCardExport.updateBacking(card, { headers: headers, rows: rows, series: series, receipt: receipt });
+    var next = { headers: headers, rows: rows, series: series, receipt: receipt };
+    if (extra && extra.backing_kind) next.backing_kind = extra.backing_kind;
+    if (extra && extra.solver) next.solver = extra.solver;
+    global.QuietCardExport.updateBacking(card, next);
   }
   function syncV11Form(doc, pts, shockLabel, winKey, btn) {
     var q1 = pts.length ? pts[0].y.toFixed(1) + '%' : '—', last = pts.length ? pts[pts.length - 1] : null, q8Pt = pts.length >= 8 ? pts[7] : null;
@@ -158,13 +161,15 @@
       var lStr = last ? last.y.toFixed(1) + '%' : '—', lHead = last ? (last.y >= 20 ? '+' : '') + (last.y - 20.0).toFixed(1) + '%' : '—';
       ro.textContent = shockLabel + ' (' + winKey + '): ' + (last ? ('Q1 ' + q1 + ' -> Q' + last.x + ' ' + lStr + ' (' + (q8Pt ? headStr : lHead) + ' vs 20.0% floor).') : 'No samples in selected horizon (N = 0).');
     }
+    var summary = { q1: q1, q8: q8, headroom: headStr, state: st, status: pillTxt };
     var form = doc.getElementById('v11-solver-form');
-    if (!form) return;
+    if (!form) return summary;
     var fMap = { shock: shockLabel, shock_bps: shockLabel, rate_shock: shockLabel, horizon: winKey, window: winKey, q1: q1, q1_pct: q1, q1_drawdown_bps: q1, q8: q8, q8_pct: q8, q8_drawdown_pct: q8, headroom: headStr, headroom_pct: headStr, headroom_m: headStr, sample_count: String(pts.length), n: String(pts.length), status: pillTxt, gate: pillTxt };
     form.querySelectorAll('output[data-field-path], [data-field-path]').forEach(function (out) {
       var fp = String(out.getAttribute('data-field-path') || '').toLowerCase(), val = fMap[fp] !== undefined ? fMap[fp] : fMap[fp.split('.').pop()];
       if (val !== undefined) { out.textContent = val; if ('value' in out) out.value = val; }
     });
+    return summary;
   }
   function setCurvePath(grp, proj, pairs) {
     var pEl = grp.querySelector('path'), plEl = grp.querySelector('polyline');
@@ -206,7 +211,7 @@
     }
     var legP = plotRoot ? plotRoot.querySelector('.qe-leg-param') : null;
     if (legP) legP.textContent = '\u0394y = ' + shockLabel;
-    syncV11Form(doc, pts, shockLabel, winKey, btn);
+    var formSum = syncV11Form(doc, pts, shockLabel, winKey, btn);
     updateEChartsWrap(doc, plotRoot, function (p) {
       (p.series || []).forEach(function (sr) {
         if (sr.epistemic === 'analytical_model') {
@@ -219,10 +224,18 @@
       if (p.residuals) p.residuals.points = pts.map(function (pt) { return [pt.x, Number(Math.max(-2.8, Math.min(2.8, (pt.y - pt.m) / pt.u)).toFixed(3))]; });
     });
     var rows = pts.map(function (pt) { return [String(pt.x), pt.y.toFixed(1), '±' + pt.u.toFixed(1), pt.m.toFixed(1)]; });
-    syncCardExport(doc.querySelector('#v11-plot figure, #v11-plot .va-figure-card'),
-      ['Stress Test Horizon, q / quarter', 'Portfolio Liquidity Ratio, L_ratio / %', '± u_y', 'Model'],
-      rows, 'mc-median-liquidity', 'Monte Carlo Median Liquidity (n = 10,000)', pts,
-      { producer: '/api/v9/treasury/drawdown-stress', schema: 'urn:quiet-ui:schema:v9:plot', wired_inputs: ['shock=' + shockLabel, 'horizon=' + winKey], freshness: 'Scenario live · synced', sample_count: rows.length });
+    var card = doc.querySelector('#v11-plot figure, #v11-plot .va-figure-card');
+    var peakBps = pts.length ? Math.round((36.4 - Math.min.apply(null, pts.map(function (p) { return p.y; }))) * 100) : 0;
+    var solver = {
+      inputs: { horizon_yr: winKey === 'early' ? 1 : (winKey === 'zero' ? 0 : 2), shock_bps: bps, horizon: winKey, floor_pct: 20.0 },
+      formula: 'drawdown(t) = f(shock_bps, duration_drift)',
+      outputs: { peak_bps: peakBps, recovery_q: pts.length ? ('Q' + pts[pts.length - 1].x) : '—', q1_pct: formSum.q1, q8_pct: formSum.q8, headroom: formSum.headroom, status: formSum.status },
+    };
+    var rec = { producer: '/api/v9/treasury/drawdown-stress', schema: 'urn:quiet-ui:schema:v9:plot', backing_kind: 'solver', wired_inputs: ['shock=' + shockLabel, 'horizon=' + winKey], freshness: 'Scenario live · synced', sample_count: rows.length };
+    if (card && global.QuietInspect && typeof global.QuietInspect.register === 'function') {
+      global.QuietInspect.register(card, { kind: 'solver', producer: rec.producer, schema: rec.schema, wiredInputs: rec.wired_inputs, freshness: rec.freshness, sample_count: rows.length, inputs: solver.inputs, formula: solver.formula, outputs: solver.outputs });
+    }
+    syncCardExport(card, ['Stress Test Horizon, q / quarter', 'Portfolio Liquidity Ratio, L_ratio / %', '± u_y', 'Model'], rows, 'mc-median-liquidity', 'Monte Carlo Median Liquidity (n = 10,000)', pts, rec, { backing_kind: 'solver', solver: solver });
   }
 
   function applyV06(doc, btn) {
@@ -249,7 +262,8 @@
     var rows = bins.map(function (b) { return [b.x.toFixed(2), b.y.toFixed(2), '±' + b.u.toFixed(3), b.x.toFixed(2)]; });
     syncCardExport(card, ['Predicted Confidence, p_hat', 'Observed Empirical Frequency, f_obs', '± u_y', 'Model'],
       rows, 'val-bins-meas', 'Validation Cohort Bins (120/bin)', bins,
-      { producer: '/api/v9/calibration/reliability-bins', schema: 'urn:quiet-ui:schema:v9:plot', wired_inputs: ['bin_filter=' + filterKey], freshness: 'CLS-ROUTER-V4 · synced', sample_count: rows.length });
+      { producer: '/api/v9/calibration/reliability-bins', schema: 'urn:quiet-ui:schema:v9:plot', backing_kind: 'dto', wired_inputs: ['bin_filter=' + filterKey], freshness: 'CLS-ROUTER-V4 · synced', sample_count: rows.length },
+      { backing_kind: 'dto' });
   }
 
   global.QuietV11Solver = { applyV11: applyV11, applyV06: applyV06 };

@@ -51,7 +51,7 @@ def _compile_bench_cards(spec_dir: Path) -> str:
             render_spec["metadata"] = meta
             modality = detect_modality(render_spec)
             rigor = str(meta.get("rigor_level", "L2")).upper()
-            fig_html = compile_spec(render_spec, rigor=rigor, medium="m2", theme="white")
+            fig_html = compile_spec(render_spec, rigor=rigor, medium="m2", theme="white", backing_ui="tabs")
             contract_html = contract_for_evidence_spec(render_spec)
             if fig_html.endswith("</figure>"):
                 fig_html = fig_html[:-9] + contract_html + "</figure>"
@@ -93,6 +93,7 @@ def _bundle_bench_css() -> str:
         "src/css/19-alarm-lifecycle.css",
         "src/css/20-wave2-archetypes.css",
         "src/css/21-workbench-craft.css",
+        "src/css/22-quiet-inspect.css",
     ):
         fpath = REPO_ROOT / rel
         if fpath.exists():
@@ -121,6 +122,7 @@ def _bundle_bench_js() -> str:
             "src/js/quiet-period-stepper.js",
             "src/js/quiet-sankey-layout.js",
             "src/js/quiet-card-export.js",
+            "src/js/quiet-inspect.js",
             "src/js/quiet-v11-solver.js",
             "src/js/echarts-quiet-adapter.js",
             "src/js/quiet-alarm-trace.js",

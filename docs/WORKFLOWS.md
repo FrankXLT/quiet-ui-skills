@@ -1,17 +1,17 @@
-# Quiet UI v9.8.0 — Master Engineering Workflows & Architecture
+# Quiet UI v9.9.1 — Master Engineering Workflows & Architecture
 
 > **Document Class**: Authoritative Architecture Specification  
-> **Target Version**: Quiet UI v9.8.0 (`3-Pillar Unified Continuum`)  
+> **Target Version**: Quiet UI v9.9.1 (`3-Pillar Unified Continuum`)  
 > **Standards Basis**: NIST SP 811, FDA IEC 62366, ISA-101 / NRC NUREG-0700, NIST AI RMF 100-1, SAE J1939, NAVAIR FTM-108, NASA-STD-3001, GAO/USWDS, NAEP/Census ACS
 
 ---
 
 ## 1. The 3-Pillar Compositional Philosophy
 
-Quiet UI v9.8 abandons rigid monolithic page templates and artificial walls between "diagrams" and "dashboards." Instead, any user-facing interface, monograph, console, or report—across **Clinical Care & Life Sciences, Cloud/Cyber/AI Ops, Industrial Grid & Manufacturing, Automotive & Embedded Hardware, Civic Finance & Public Data, and Earth Science & STEM Education**—is decomposed into three strictly orthogonal concerns:
+Quiet UI v9.9.1 abandons rigid monolithic page templates and artificial walls between "diagrams" and "dashboards." Instead, any user-facing interface, monograph, console, or report—across **Clinical Care & Life Sciences, Cloud/Cyber/AI Ops, Industrial Grid & Manufacturing, Automotive & Embedded Hardware, Civic Finance & Public Data, and Earth Science & STEM Education**—is decomposed into three strictly orthogonal concerns:
 
 ```
-QUIET UI v9.8 ──► Pillar 1: quiet-ui (Delivery Mediums) + Pillar 2: quiet-evidence (Metrology & Data) + Pillar 3: quiet-bridge (Presenter -> Audience Vector)
+QUIET UI v9.9.1 ──► Pillar 1: quiet-ui (Delivery Mediums) + Pillar 2: quiet-evidence (Metrology & Data) + Pillar 3: quiet-bridge (Presenter -> Audience Vector)
 ```
 
 1. **Pillar 1 — Qualitative Delivery Medium Physics & Shells (`skills/quiet-ui/`)**: Manages optical constraints, viewing distance, and chromatic rations across seven mediums (`Paper/Print` M1, `Editorial Web` M2, `Stateful Web App` M3, `Walk-Up Terminal` M4, `Ambient Kiosk` M5, `Collimated Optical HUD` M6, `Transparent Window Overlay` M7) via four semantic budgets (*Archival Proof* 90% neutral ink, *Pedagogical Flow*, *Decision Contrast*, *Quiet Cockpit* monochrome nominal state grounded in `ISA-101`, `FDA IEC 62366`, and `NASA-STD-3001`), plus zero-`!important` `@layer` CSS and shells (`N0`–`N4`).
@@ -219,7 +219,7 @@ The `Educator <-> Student / Learner` vector is distinct from both specialist-to-
 
 When replacing or overhauling a live production console rather than building greenfield from scratch, execute these seven migration controls so visual refinement never removes working features or drifts back into ad-hoc CSS:
 
-1. **Load/Persist `.quiet-ui.md` + Capability Parity Ledger**: Check the target repo root for `.quiet-ui.md` before re-asking scoping questions (`audit_quiet_html.py --init-context`), and map every timeframe preset (`MTD`/`QTD`/`YTD` + Rolling `30d`/`90d`/`52w`), table, and export (`CSV`, `PNG`, `ZIP`) as `KEEP`, `CONSOLIDATE`, or `DEPRECATE`.
+1. **Load/Persist `.quiet-ui.md`, Anti-Retrofit Rule & Capability Parity Ledger**: Check the target repo root for `.quiet-ui.md` before re-asking scoping questions (`audit_quiet_html.py --init-context`), map every timeframe preset (`MTD`/`QTD`/`YTD` + Rolling `30d`/`90d`/`52w`), table, and export (`CSV`, `PNG`, `ZIP`) as `KEEP`, `CONSOLIDATE`, or `DEPRECATE`, and **never** remodel existing or end-user views into `Plot | Table | JSON` cards or inject visible `.va-connection-receipt` banners unless explicitly requested (`--backing-ui tabs`).
 2. **Enforce Deprecation Blocklist**: Never render retired widgets merely because legacy keys remain on wire JSON; list retired selectors/copy under `## Deprecation Blocklist` in `.quiet-ui.md` (`[BLOCKLIST_RESURRECTION]`), pass `?include_legacy=0`, and assert DOM absence.
 3. **Decompose Monolith Zooms & Keep Demo Parity Honest**: Split mixed `Overview` / `.va-scope-chip` Entity / `Item Workspace` hierarchies with an auto-closing `.va-side-rail[data-mode="overlay"]` + `.va-tree-row` drawer and stage archetypes (`.va-stage[data-stage="canvas|workbench|ops"]`), and either recompute presets on `?demo=1` fixtures or set `disabled` + explanatory `title`.
 4. **Stage on a Parallel Strangler Route**: Expose the retrofit at `/v2` (or `?ui=quiet`) with `< Classic` / `New ↗` links, namespaced `localStorage` keys, and additive backend query flags so 100% of classic API/UI tests stay green.
@@ -357,13 +357,19 @@ Every OAW repository portal separates plain-language discovery, optional interac
 
 ---
 
-## 16. Workflow WF-11 — Backend-to-Frontend Mechanization, 3-Stop Provenance & Wiring Gates (v9.9.0)
+## 16. Workflow WF-11 — Anti-Retrofit Guardrail, Dev X-Ray & Behavioral Wiring Gates (v9.9.1)
 
-Every analytical figure, interactive workbench, and operational form MUST bind visibly to real backend data contracts rather than disconnected visual mockups or silent placeholder widgets.
+Every analytical figure, interactive workbench, and operational form MUST bind cleanly to real backend data contracts without cluttering end-user surfaces with developer chrome.
 
-### 16.1 Per-Plot 3-Stop `Plot | Table | JSON` & 4-Fact Connection Receipt
+### 16.0 Hard Anti-Retrofit Rule, Zero-Chrome Default & Format-Agnostic Dev X-Ray
 
-Every interactive or data-backed `.va-figure-card` / `.qe-figure` pairs its visual plot with synchronized tabular and raw JSON inspection stops (`Plot | Table | JSON` via `[data-qe-view="plot|table|json"]`) without duplicating page height:
+- **Anti-Retrofit Rule**: AI coding agents applying or upgrading Quiet UI in an application MUST NEVER remodel existing or end-user views into `Plot | Table | JSON` cards or inject visible `.va-connection-receipt` banners unless the user explicitly asks for a multi-view developer/portal card (`--backing-ui tabs` / `backing_ui="tabs"`).
+- **Zero-Chrome End-User Default (`--backing-ui none|table|tabs`)**: `compile_evidence.py` and `wrap_takeaway_card` default to `backing_ui="none"` (clean end-user visual + headless `data-producer`, `data-schema`, `data-backing-kind`, and `qe-export-payload`), with optional `--backing-ui table` for clean end-user table toggles (no raw JSON/receipts) and `--backing-ui tabs` reserved strictly for reference Studio, Component Library, and developer portals.
+- **Format-Agnostic Opt-In Dev X-Ray (`?quiet_inspect=1` / `Alt+Shift+I` / Studio `X-Ray`)**: Dormant (`0px` normal layout shift) until activated via `?quiet_inspect=1`, `Alt+Shift+I` (local/preview), or the Studio `X-Ray` button (`window.QuietInspect.register(el, spec)`). Supports 5 native backing formats (`dto`, `table`, `markdown`, `form`, `solver`), displays the 4-fact Connection Receipt in the on-demand popover, and copies formatted backing cleanly via `Copy Backing`.
+
+### 16.1 Explicit Portal Mode (`data-backing-ui="tabs"`) & 4-Fact Connection Receipt
+
+When `--backing-ui tabs` / `backing_ui="tabs"` is explicitly enabled on a `.va-figure-card` / `.qe-figure`, it pairs visual, tabular, and JSON inspection stops (`Plot | Table | JSON` via `[data-qe-view="plot|table|json"]`) with `QuietCardExport.updateBacking(cardEl, next)` synchronization (in `none`/`table` modes, headless `data-*` + `qe-export-payload` drive Dev X-Ray without visible JSON/receipt DOM):
 
 | Stop | Selector / Panel | Synchronization & Collapse Contract |
 | :--- | :--- | :--- |
@@ -371,7 +377,7 @@ Every interactive or data-backed `.va-figure-card` / `.qe-figure` pairs its visu
 | **2. Table** | `.va-card-table-panel` (`hidden="until-found"`) | Exact `tbody tr` model matching the plotted series (`N = <count> rows` via `[data-qe-row-count]`), left-aligned row keys, right-aligned `.num` cells, and `data-qe-truncated` cap if sliced. |
 | **3. JSON** | `.va-card-json-panel` (`hidden="until-found"`) | Pretty-printed `<code data-qe-json-code>` slice (`receipt`, `headers`, `rows`, `series`), 1-click `Copy JSON`, `.va-receipt-state` warmup/empty banner (`N < 10` or `N = 0`), and the 4-fact Connection Receipt. |
 
-- **4-Fact Connection Receipt (`<dl class="va-connection-receipt" data-qe-receipt>`)**: Every 3-stop card MUST populate four non-empty `[data-receipt-field]` values inside its JSON inspection stop (`[INCOMPLETE_CONNECTION_RECEIPT]` if any is missing or blank):
+- **4-Fact Connection Receipt (`<dl class="va-connection-receipt" data-qe-receipt>` in `tabs`, on-demand popover in Dev X-Ray)**:
   1. **`Backend Producer`** (`data-receipt-field="producer"`): Authoritative compiler, endpoint, or module producing the payload (e.g., `compile_evidence.py`, `/api/v2/telemetry/series`).
   2. **`Schema`** (`data-receipt-field="schema"`): Explicit offline contract URI (`urn:quiet-ui:schema:v9:<modality>`).
   3. **`Wired Inputs`** (`data-receipt-field="wired_inputs"`): Comma-separated physical controls, filter chips, or query parameters that causally drive this figure.
@@ -382,18 +388,18 @@ Every interactive or data-backed `.va-figure-card` / `.qe-figure` pairs its visu
 
 1. **Read-Only Telemetry & Computed Outputs (`.va-schema-form`)**: Bind live/derived parameters in `.va-schema-field` containers using explicit `<label>` + `<input readonly>` / `<textarea readonly>` / `.va-schema-output` (`font-mono`, `tabular-nums`, `--bg-subtle`) rather than mutable inputs that imply unbacked persistence.
 2. **Physical Control Scoping & Non-Blocking Workbench Panes**:
-   - Every filter bar, range slider, or scope `<select>` (`#v11-shock-chips`, `#v06-bin-chips`, `#v26-growth`, `[data-v24-filter]`, `[data-v22-scope-select]`, or `[data-wf11-perturb]`) MUST mutate its bound stage outputs (Plot/SVG/Canvas geometry or synchronized Table + JSON + Connection Receipt) rather than acting as decorative chrome.
+   - Every filter bar, range slider, or scope `<select>` (`#v11-shock-chips`, `#v06-bin-chips`, `#v26-growth`, `[data-v24-filter]`, `[data-v22-scope-select]`, or `[data-wf11-perturb]`) MUST mutate its bound stage outputs (Plot/SVG/Canvas geometry or synchronized Table + JSON + Receipt/Dev X-Ray backing) rather than acting as decorative chrome.
    - Inside `.va-workbench-panes`, flatten nested `.va-pane .va-card` boxes (`border: 0; box-shadow: none;`, `[NESTED_WORKBENCH_CARD_BORDER]`), prevent desktop (`>= 1280px`) table horizontal overflow (`[DESKTOP_TABLE_HORIZONTAL_SCROLL]`), and render `.va-workbench-panes[data-sheet-open="true"] > .va-reflow-sheet` as an inline reflowing grid column rather than a `showModal()` dimming `::backdrop` or scrim (`[MODAL_SCRIM_BLOCKING_WORKBENCH]`).
 
-### 16.3 Standalone Three-Pass Wiring Validator (`audit_wiring_contract.py` / `--wiring`)
+### 16.3 Behavioral-Only Three-Pass Wiring Validator (`audit_wiring_contract.py` / `--wiring`)
 
-Run the three-pass mechanization gate standalone via `audit_wiring_contract.py` or through `audit_quiet_html.py <target> --wiring` (adding `--cdp` for Pass 3):
+`audit_wiring_contract.py` and `audit_quiet_html.py <target> --wiring` validate real handler/schema wiring, headless `qe-export-payload`, and causal responsiveness with **ZERO errors/warnings on clean `backing_ui="none"` screens**; 3-stop DOM panel checks (`[INCOMPLETE_CONNECTION_RECEIPT]`, `[PLOT_TABLE_JSON_MISMATCH]`) apply only when `data-backing-ui="tabs"` is explicitly enabled:
 
 | Pass | Script / Mode | Checks & Failure Codes |
 | :--- | :--- | :--- |
 | **Pass 1: Static & Stub Scan** | `audit_wiring_contract.py` (static AST/HTML/JS) | Rejects dead `href="#"`, unwired stub handlers, unlabelled form inputs, and orphan interactive controls lacking target DOM or payload bindings. |
-| **Pass 2: Schema & Receipt Contract** | `audit_wiring_contract.py` (`urn:quiet-ui:schema:v9:*`) | Verifies every 3-stop card embeds valid `qe-export-payload` JSON, all 4 Connection Receipt fields (`producer`, `schema`, `wired_inputs`, `freshness_count`), `sample_count` parity, and schema-bound read-only form attributes. |
-| **Pass 3: Live Chrome CDP Causal & Layout Audit** | `audit_wiring_cdp.py` (`run_wiring_cdp`, `390px`/`900px`/`1440px`) | Sweeps top-level document and `#va-stage-portal` iframe across `(1440, 900, 390)`: asserts `[INCOMPLETE_CONNECTION_RECEIPT]`, `[PLOT_TABLE_JSON_MISMATCH]`, `[HIDDEN_UNTIL_FOUND_BORDER_LEAK]`, `[DESKTOP_TABLE_HORIZONTAL_SCROLL]`, `[NESTED_WORKBENCH_CARD_BORDER]`, and `[MODAL_SCRIM_BLOCKING_WORKBENCH]`, then triggers non-default perturbations at `1440px` and `390px` on `[data-wf11-perturb]` and scoped view controls (`#v11-shock-chips`, `#v06-bin-chips`, `#v26-growth`, `[data-v24-filter="critical"]`, `[data-v22-scope-select]`), asserting measurable Plot/SVG/Canvas OR Table+JSON+Receipt mutation (`[CAUSAL_PERTURBATION_NOOP]`) before cleanly resetting state. |
+| **Pass 2: Schema & Headless Backing Contract** | `audit_wiring_contract.py` (`urn:quiet-ui:schema:v9:*`) | Verifies headless `qe-export-payload` JSON and schema-bound `.va-schema-form` attributes on all screens; checks 3-stop DOM & 4-fact Connection Receipts (`producer`, `schema`, `wired_inputs`, `freshness_count`, `sample_count` parity) **only** when `data-backing-ui="tabs"` is active. |
+| **Pass 3: Live Chrome CDP Causal & Layout Audit** | `audit_wiring_cdp.py` (`run_wiring_cdp`, `390px`/`900px`/`1440px`) | Sweeps top-level document and `#va-stage-portal` iframe across `(1440, 900, 390)`: asserts `[HIDDEN_UNTIL_FOUND_BORDER_LEAK]`, `[DESKTOP_TABLE_HORIZONTAL_SCROLL]`, `[NESTED_WORKBENCH_CARD_BORDER]`, `[MODAL_SCRIM_BLOCKING_WORKBENCH]` (plus `[INCOMPLETE_CONNECTION_RECEIPT]`/`[PLOT_TABLE_JSON_MISMATCH]` on `data-backing-ui="tabs"`), then triggers non-default perturbations at `1440px` and `390px` on `[data-wf11-perturb]` and scoped view controls, asserting measurable Plot/SVG/Canvas OR headless/backing mutation (`[CAUSAL_PERTURBATION_NOOP]`) before cleanly resetting state. |
 
 ```bash
 python3 -B skills/quiet-ui/scripts/audit_wiring_cdp.py docs/demo/index.html

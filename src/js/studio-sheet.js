@@ -236,13 +236,94 @@
     if (typeof dlg.showModal === 'function') dlg.showModal();
   }
 
+  function isLocalLoc(loc) {
+    if (!loc) return false;
+    const proto = String(loc.protocol || '').toLowerCase();
+    const host = String(loc.hostname || '').toLowerCase();
+    return proto === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || host.endsWith('.local') || host.endsWith('.lan');
+  }
+
+  function isLocalPreview() {
+    if (isLocalLoc(window.location)) return true;
+    if (document.documentElement.hasAttribute('data-quiet-inspect-enabled')) return true;
+    try {
+      if (window.parent && window.parent !== window) {
+        const pDoc = window.parent.document;
+        if (pDoc && pDoc.documentElement && pDoc.documentElement.hasAttribute('data-quiet-inspect-enabled')) return true;
+        return isLocalLoc(window.parent.location);
+      }
+    } catch (_e) { return false; }
+    return false;
+  }
+
+  function getIframeTargetOrigin(iframe) {
+    const loc = window.location || {};
+    if (loc.protocol === 'file:') return '*';
+    try {
+      const io = iframe && iframe.contentWindow && iframe.contentWindow.location && iframe.contentWindow.location.origin;
+      if (io && io !== 'null') return io;
+    } catch (_e) {}
+    const wo = String(loc.origin || '');
+    return (wo && wo !== 'null') ? wo : '*';
+  }
+
+  function syncXrayControls(iframe, state, shouldPost) {
+    ['va-xray-btn', 'va-sheet-xray-btn'].forEach(function (id) {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.setAttribute('aria-pressed', state.inspect ? 'true' : 'false');
+        btn.classList.toggle('is-active', Boolean(state.inspect));
+      }
+    });
+    try {
+      const docEl = iframe && iframe.contentDocument && iframe.contentDocument.documentElement;
+      if (docEl) {
+        if (isLocalPreview()) docEl.dataset.quietInspectEnabled = '1';
+        if (state.inspect) docEl.dataset.quietInspect = '1'; else delete docEl.dataset.quietInspect;
+      }
+      if (shouldPost && iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: 'quiet:xray', active: Boolean(state.inspect) }, getIframeTargetOrigin(iframe));
+      }
+    } catch (_e) {}
+  }
+
+  function initXraySync(state, onToggle, onSync) {
+    const sheetBtn = document.getElementById('va-sheet-xray-btn');
+    if (sheetBtn && !sheetBtn.dataset.xrayBound) {
+      sheetBtn.dataset.xrayBound = '1';
+      sheetBtn.addEventListener('click', function () {
+        if (typeof onToggle === 'function') onToggle();
+      });
+    }
+    window.addEventListener('keydown', function (e) {
+      if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
+      if (e.code !== 'KeyI' && String(e.key || '').toLowerCase() !== 'i') return;
+      if (!isLocalPreview()) return;
+      e.preventDefault();
+      const btn = document.getElementById('va-xray-btn');
+      if (btn) btn.click(); else if (typeof onToggle === 'function') onToggle();
+    });
+    window.addEventListener('message', function (ev) {
+      if (!ev || !ev.data || ev.data.type !== 'quiet:xray') return;
+      const iframe = document.getElementById('va-stage-portal');
+      if (!iframe || !iframe.contentWindow || ev.source !== iframe.contentWindow) return;
+      const loc = window.location || {}, wo = String(loc.origin || '');
+      if (loc.protocol !== 'file:' && ev.origin !== 'null' && ev.origin !== wo) return;
+      const next = Boolean(ev.data.active);
+      if (next !== Boolean(state.inspect)) {
+        state.inspect = next;
+        if (typeof onSync === 'function') onSync();
+      }
+    });
+  }
+
   function postExternalSync(iframe, state, stageW) {
     const payload = {
       type: 'quiet-ui-sync', theme: state.theme, medium: state.medium,
       density: state.density, corners: state.corners, formFactor: stageW <= 480 ? 'touch' : 'desktop',
     };
     try {
-      if (iframe.contentWindow) iframe.contentWindow.postMessage(payload, '*');
+      if (iframe.contentWindow) iframe.contentWindow.postMessage(payload, getIframeTargetOrigin(iframe));
       const doc = iframe.contentDocument && iframe.contentDocument.documentElement;
       if (doc) {
         doc.dataset.theme = state.theme;
@@ -251,11 +332,15 @@
         if (state.studioView === 'components') doc.dataset.medium = state.medium === 'm1' ? 'm1' : 'm2';
       }
     } catch (_e) {}
+    syncXrayControls(iframe, state, true);
   }
 
   window.QuietStudioSheetV9 = {
     escHtml: escHtml,
     cycleTheme: cycleTheme,
+    isLocalPreview: isLocalPreview,
+    syncXrayControls: syncXrayControls,
+    initXraySync: initXraySync,
     postExternalSync: postExternalSync,
     syncSheetControls: syncSheetControls,
     untuckStudioBar: untuckStudioBar,

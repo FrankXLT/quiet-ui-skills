@@ -12,7 +12,7 @@ Guidelines for turning empirical civic, policy, demographic, and scientific data
    - **Inline Sentence Scope Dropdown**: Weave one underlined inline `<select class="va-inline-scope-select" aria-label="Select jurisdiction scope">` naturally into `.va-lead-answer` (`Across [the United States ▾], ...`) so changing scope updates `.va-lead-highlight`, the three unboxed `.va-editorial-callouts`, and `.va-hex-tile.is-selected`.
    - **Centered `68ch` Spine & `56rem` Breakouts**: Flow all body prose cleanly down one centered `min(68ch, 100%)` spine column, widening cleanly only on `.va-breakout-wide` (`max-inline-size: min(56rem, 100%)`) for charts and tables. Remove 50/50 text-beside-chart splits, slide-deck toggles, and code slabs in general-reader articles.
 2. **Path B — Full-Width Interactive Data Explorer (`qe-specimen-wide` / Analytical Stage)**:
-   - Give standalone workbench explorers and Component Library specimens 100% container width with zero side-by-side essay columns squeezing visuals, a single boxed `.va-card-actions` top bar, and methodology notes tucked underneath.
+   - Give standalone workbench explorers and Component Library specimens 100% container width with zero side-by-side essay columns squeezing visuals, optional top actions only when explicitly requested (`--backing-ui table|tabs`, keeping `backing_ui="none"` zero-chrome on end-user views), and methodology notes tucked underneath.
 
 ```css
 @layer views {
@@ -29,16 +29,16 @@ Guidelines for turning empirical civic, policy, demographic, and scientific data
 
 ---
 
-## 2. Takeaway Figure Controls (Path A Quiet Footer Links vs. Path B Toolbar)
+## 2. Takeaway Figure Controls & v9.9.1 Zero-Chrome Backing (`none | table | tabs`)
 
-Every civic or research figure follows a clean 4-part vertical cadence (**1. Finding Headline `.qe-fig-title`** -> **2. Metric, Unit & Window `.qe-takeaway-subtitle`** -> **3. Direct Visual / Accessible Table / Provenance JSON `.va-card-chart-panel` / `.va-card-table-panel` / `.va-card-json-panel`** -> **4. Plain-English Footer `.qe-takeaway-footer`**):
+Every civic or research figure follows a clean 4-part vertical cadence (**1. Finding Headline `.qe-fig-title`** -> **2. Metric, Unit & Window `.qe-takeaway-subtitle`** -> **3. Direct Visual (plus optional Table / JSON panels when enabled)** -> **4. Plain-English Footer `.qe-takeaway-footer`**), defaulting to **`backing_ui="none"`** (zero visible tabs/receipts, headless `qe-export-payload` + dormant Dev X-Ray `?quiet_inspect=1` / `Alt+Shift+I`):
 
 - **Path A Editorial Mode (`chrome="editorial"`, `.is-editorial`)**:
   - Render visuals unboxed directly on canvas separated by clean whitespace and a top hairline rule (`border-top: 1px solid var(--border-hairline)`).
-  - **Zero button toolbars above visuals**: move interactive actions into quiet plain-text `<button class="va-footer-link">` controls on the `.va-editorial-footer-line` (`Source: NAEP 2024 · Show data table · Inspect JSON · Copy for AI`). Clicking `Show data table` swaps cleanly to an accessible booktabs table (`Show plot` to flip back; `.qe-caption-sr` caption prevents duplicate headings; right-aligned numeric `.num` columns), clicking `Inspect JSON` reveals `.va-card-json-panel` with the 4-fact Connection Receipt (`.va-connection-receipt`: `producer`, `schema`, `wired_inputs`, `freshness_count`) and live JSON payload, and `Copy for AI` briefly reads `Copied for AI` with zero layout jump via CSS inline-grid width reservation.
-- **Path B Explorer Mode (`.va-card-actions`)**:
-  - Render segmented `Plot` | `Table` | `JSON` (`[data-qe-view="plot|table|json"]`, `aria-pressed` + `hidden="until-found"` + `beforematch`), **`Copy data`** (TSV), and **`Copy for AI`** (Markdown brief), keeping `<span class="va-copy-status" role="status" aria-live="polite"></span>` positioned cleanly outside flex flow (`position: absolute`). The `JSON` view houses the 4-fact Connection Receipt (`.va-connection-receipt`) and live serialized payload (`[data-qe-json-code]`).
-  - **Principled Toggle Placement**: Enable `Plot | Table | JSON` (`takeaway: true`) on multi-bin analytical curves (`8–51` points such as 51-state hex maps, slopegraphs, Treasury 8-quarter stress curves, and 10-bin AI calibration curves) where exact coordinate lookup and provenance inspection help; omit `Plot | Table | JSON` on compact `<= 6`-row `paired_subgroup_bars` already printing all rows and `All Adults` totals inline.
+  - **Zero-Chrome Default & Quiet Footer Links**: By default (`backing_ui="none"`), render clean visuals with `Source:` attribution, headless `qe-export-payload`, and dormant Dev X-Ray (`?quiet_inspect=1` / `Alt+Shift+I`). Pass `--backing-ui table` when readers benefit from a plain-text `Show data table` link (`Show plot` to flip back; `.qe-caption-sr` caption prevents duplicate headings; right-aligned numeric `.num` columns). Reserve `--backing-ui tabs` (`Show data table · Inspect JSON · Copy for AI` revealing `.va-card-json-panel` and the 4-fact `.va-connection-receipt`) strictly for reference/developer portals.
+- **Path B Explorer Mode (`--backing-ui none|table|tabs`)**:
+  - Default to `backing_ui="none"` on end-user dashboards (paired with dormant Dev X-Ray `?quiet_inspect=1` / `Alt+Shift+I`), pass `--backing-ui table` when end users need a clean `Plot | Table` toggle + `Copy data` TSV action, and reserve `--backing-ui tabs` (`Plot | Table | JSON` `[data-qe-view="plot|table|json"]`, `hidden="until-found"` + `beforematch`, **`Copy data`**, **`Copy for AI`**, and the 4-fact `.va-connection-receipt`) strictly for reference Studio, Component Library, and explicit developer portals.
+  - **Principled Toggle Placement**: Even in `--backing-ui tabs`, enable `Plot | Table | JSON` (`takeaway: true`) **only** on multi-bin analytical curves (`8–51` points such as 51-state hex maps, slopegraphs, Treasury 8-quarter stress curves, and 10-bin AI calibration curves)—never on scalars, bare tables, or compact `<= 6`-row `paired_subgroup_bars` already printing all rows and `All Adults` totals inline.
 
 ---
 
@@ -84,7 +84,7 @@ Select the appropriate canonical schema rather than guessing freehand SVGs or wr
 | **Navigation Shell** | `N0` full reading canvas (zero app rail or drawer) | `N1`–`N4` workbench shell as task demands |
 | **Measure & Framing** | `68ch` centered prose + `56rem` unboxed breakouts | `100%` fluid width (`qe-specimen-wide`) |
 | **Scope Switching** | Inline `<select>` woven inside lead prose | Top filter chips / grouped dropdown controls |
-| **Figure Actions** | Quiet `Source` footer links (`Show data table · Inspect JSON · Copy for AI`) | Boxed `.va-card-actions` toolbar (`Plot \| Table \| JSON` + 4-fact Connection Receipt, TSV, AI) |
+| **Figure Actions** | Zero-chrome `backing_ui="none"` + Dev X-Ray (`?quiet_inspect=1` / `Alt+Shift+I`); optional `--backing-ui table` (`Show data table`) | Zero-chrome `backing_ui="none"` default + Dev X-Ray; `--backing-ui table` toggle or portal-only `--backing-ui tabs` (`Plot \| Table \| JSON`) |
 | **Code & Slide Controls** | Omitted in general civic stories | Permitted where interactive analysis requires |
 
 ```json
@@ -104,25 +104,26 @@ Select the appropriate canonical schema rather than guessing freehand SVGs or wr
 ```
 
 ```bash
-# Path A unboxed article figure vs Path B boxed explorer specimen
+# Path A zero-chrome article figure, optional table toggle, vs portal-only explorer specimen
 python3 -B skills/quiet-evidence/scripts/compile_evidence.py spec.json --chrome editorial --fragment
-python3 -B skills/quiet-evidence/scripts/compile_evidence.py spec.json --chrome bench --out explorer.html
+python3 -B skills/quiet-evidence/scripts/compile_evidence.py spec.json --backing-ui table --fragment
+python3 -B skills/quiet-evidence/scripts/compile_evidence.py spec.json --chrome bench --backing-ui tabs --out explorer.html
 ```
 
 | Format / Medium | Layout Rule | Data Conservation Rule |
 | :--- | :--- | :--- |
-| **Path A Article (`N0`, `M2`)** | Zero sidebar; `68ch` prose spine + `56rem` unboxed breakouts; quiet `Source` footer links. | Inline `<select>` atomically synchronizes lead copy, callouts, and hex map from `corpus.json`. |
-| **Path B Explorer (`M2`/`M3`)** | Full-width `qe-specimen-wide`; unified boxed `.va-card-actions` bar above visual. | Tables preserve exact coordinate values (`hidden="until-found"`), TSV, and AI Markdown. |
+| **Path A Article (`N0`, `M2`)** | Zero sidebar; `68ch` prose spine + `56rem` unboxed breakouts; zero-chrome `Source` footer (+ Dev X-Ray). | Inline `<select>` atomically synchronizes lead copy, callouts, and hex map from `corpus.json`. |
+| **Path B Explorer (`M2`/`M3`)** | Full-width `qe-specimen-wide`; `backing_ui="none"` default (+ Dev X-Ray) or `--backing-ui table|tabs` `.va-card-actions` bar. | Headless `qe-export-payload` (and toggled `hidden="until-found"` tables in `table`/`tabs`) preserve exact values. |
 | **Print Sheet (`@media print` / `M1`)** | Chrome, action buttons, `.va-footer-link` controls, and `.va-scroll-cue` hidden; tables full-width. | Notes, cohort ranges, `*` fallback vintages, and `Source:` attribution remain printed cleanly. |
 
 ---
 
 ## 6. Path A & Path B Pre-Flight Checklist
 
-1. Does the screen commit cleanly to EITHER **Path A** (unboxed `68ch`/`56rem` article with `N0` zero sidebar and footer links) OR **Path B** (full-width Explorer card with boxed top toolbar)?
+1. Does the screen commit cleanly to EITHER **Path A** (unboxed `68ch`/`56rem` article with `N0` zero sidebar) OR **Path B** (full-width Explorer card), keeping `backing_ui="none"` zero-chrome by default unless `--backing-ui table|tabs` was requested?
 2. Does Path A open with a provenance eyebrow, Question-First headline, inline `<select>` sentence dropdown, and unboxed `.va-editorial-callouts` without card clutter?
 3. Are rate-of-change and mobility `pp` columns (`0.0 pp = 20.0%` baseline) quietly tinted while dollar levels remain unshaded, right-aligned in tabular numerals?
-4. Are `.qe-caption-sr` captions hidden visually on toggled tables, ECharts plots refreshed cleanly on `Table/JSON -> Plot`, `.va-connection-receipt` populated with all 4 provenance facts (`producer`, `schema`, `wired_inputs`, `freshness_count`), and `.va-scroll-cue` hidden whenever a table fits without horizontal overflow or prints?
+4. Are `.qe-caption-sr` captions hidden visually on toggled tables, ECharts plots refreshed cleanly on `Table/JSON -> Plot`, Dev X-Ray (`?quiet_inspect=1` / `Alt+Shift+I`) or `--backing-ui tabs` `.va-connection-receipt` populated with all 4 provenance facts (`producer`, `schema`, `wired_inputs`, `freshness_count`), and `.va-scroll-cue` hidden whenever a table fits without horizontal overflow or prints?
 5. Do all 51 hex tiles (`AL..WY` + `DC`) remain focusable (`tabindex="0"`) with adaptive `>= 4.5:1` ink contrast, and do prior-cycle rows carry explicit `*` `fallback_vintage` notes?
 
 

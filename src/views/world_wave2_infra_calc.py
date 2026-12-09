@@ -203,12 +203,12 @@ def build_v25_html() -> str:
     )
     qe_rows = [[n, f"{km} km", f"{d} m", f"{p} mA", f"{loss:.1f} dB", f"{osnr:.1f} dB", st] for n, km, d, p, loss, osnr, st, _g in _V25_STATIONS]
     qe_series = [{"name": n, "km": km, "depth_m": d, "pump_ma": p, "loss_db": loss, "osnr_db": osnr, "status": st, "group": grp} for n, km, d, p, loss, osnr, st, grp in _V25_STATIONS]
-    qe_rec: dict[str, object] = {"producer": "/api/v9/subsea/bathymetry-spans", "schema": "urn:quiet-ui:schema:v9:bathymetry-spans", "wired_inputs": ["span_filter=all", "corridor_km=640", "fec_floor_db=15.0"], "freshness": "wet-plant telemetry live", "sample_count": 10}
+    qe_rec: dict[str, object] = {"producer": "/api/v9/subsea/bathymetry-spans", "schema": "urn:quiet-ui:schema:v9:bathymetry-spans", "backing_kind": "table", "wired_inputs": ["span_filter=all", "corridor_km=640", "fec_floor_db=15.0"], "freshness": "wet-plant telemetry live", "sample_count": 10}
     qe_body = _qe_three_stop_body("v25-subsea-spans", "Subsea Bathymetry Corridor & Distance-Aligned OSNR Profile", plot_html, ("Node / Span", "Dist.", "Depth", "Pump Current", "Span Loss", "OSNR", "Status"), (False, True, True, True, True, True, False), qe_rows, qe_rec, qe_series, "N = 10 spans", "N = 10 spans · wet-plant telemetry live")
     filters = "".join(f'<button type="button" class="w2-filter-btn" data-v25-span="{sk}" aria-pressed="{"true" if sk == "all" else "false"}">{sl}</button>' for sk, sl in (("all", "All Spans (10)"), ("shelf", "Shelf R1–R3"), ("branch", "Branch BU-03"), ("fault", "Fault Span S5"), ("deep", "Deep R6–R8")))
     return (
         f'<div class="w2-stack" data-v25-scope="studio"><div class="w2-kpi-grid">{kpi_html}</div>'
-        '<figure class="va-figure-card qe-figure w2-card" id="v25-waterfall-card" data-qe-card="v25-subsea-spans" aria-labelledby="v25-corr-title"><div class="w2-card-hdr"><div>'
+        '<figure class="va-figure-card qe-figure w2-card" id="v25-waterfall-card" data-qe-card="v25-subsea-spans" data-backing-ui="tabs" data-backing-kind="table" data-producer="/api/v9/subsea/bathymetry-spans" data-schema="urn:quiet-ui:schema:v9:bathymetry-spans" aria-labelledby="v25-corr-title"><div class="w2-card-hdr"><div>'
         '<h2 id="v25-corr-title" class="w2-card-title">Subsea Bathymetry Corridor &amp; Distance-Aligned OSNR Profile</h2>'
         '<p class="w2-card-sub">Synchronized 0–640 km wet-plant geometry locking seabed depth, Branch BU-03, and Span S5 OSNR margin.</p>'
         '</div><span class="va-pill" data-variant="status" data-state="warn" data-v25-pill>SPAN S5 ALERT (+4.8 dB)</span></div>'
@@ -364,7 +364,7 @@ def build_v26_html() -> str:
         '<span class="w2-legend-item"><span class="w2-legend-swatch" data-tone="danger"></span>Budget Ceiling ($5.20M)</span></div>'
     )
     qe_rec: dict[str, object] = {
-        "producer": "/api/v9/capacity/trade-space", "schema": "urn:quiet-ui:schema:v9:trade-space",
+        "producer": "/api/v9/capacity/trade-space", "schema": "urn:quiet-ui:schema:v9:trade-space", "backing_kind": "solver",
         "wired_inputs": ["growth=25%", "commit=60%", "runway_floor=24 mo"], "freshness": "live sensitivity model", "sample_count": len(q_rows),
     }
     qe_body = _qe_three_stop_body(
@@ -397,14 +397,14 @@ def build_v26_html() -> str:
     )
     return (
         '<div class="w2-stack" data-v26-scope="studio" data-v26-root>'
-        '<form class="va-schema-form" data-schema="urn:quiet-ui:schema:v9:trade-space" data-producer="/api/v9/capacity/trade-space">'
+        '<form class="va-schema-form" data-backing-kind="form" data-schema="urn:quiet-ui:schema:v9:trade-space" data-producer="/api/v9/capacity/trade-space">'
         f'<div class="w2-kpi-grid">{kpi_html}</div></form>'
         '<section class="w2-card" aria-labelledby="v26-calc-title"><div class="w2-card-hdr"><div>'
         '<h2 id="v26-calc-title" class="w2-card-title">36-Month Infrastructure Trade-Space &amp; Break-Even Calculator</h2>'
         '<p class="w2-card-sub">Adjust workload growth, commit coverage, and runway floor constraints to update 36-month capital curves.</p>'
         f'</div><span class="va-pill" data-variant="status" data-state="{model["rec_state"]}" data-v26-rec-badge>RECOMMENDED: {str(model["winner"]).upper()}</span></div>'
         f'<div class="w2-sliders-grid" role="region" aria-label="Trade-space model parameters">{sliders}</div>'
-        f'<figure class="va-figure-card qe-figure va-qe-card" id="v26-trade-space-fig" data-qe-card="v26-trade-space">{qe_body}</figure>'
+        f'<figure class="va-figure-card qe-figure va-qe-card" id="v26-trade-space-fig" data-qe-card="v26-trade-space" data-backing-ui="tabs" data-backing-kind="solver" data-producer="/api/v9/capacity/trade-space" data-schema="urn:quiet-ui:schema:v9:trade-space">{qe_body}</figure>'
         '<div class="va-table-wrap w2-table-wrap"><table class="w2-table" aria-label="10-row trade-space comparison matrix">'
         '<thead><tr><th>Evaluation Criterion</th><th>Option A · PayGo</th><th>Option B · Hybrid Commit</th><th>Option C · Colocation</th></tr></thead>'
         f'<tbody data-v26-tbody>{build_v26_matrix_rows(model)}</tbody></table></div></section></div>'

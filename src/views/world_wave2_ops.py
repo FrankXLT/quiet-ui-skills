@@ -295,7 +295,7 @@ def _v24_hist_three_stop(hist_svg: str) -> str:
     rows = [[b, str(c), str(w), str(a), str(n), str(c + w + a + n)] for b, c, w, a, n in _V24_BUCKETS]
     rec = {
         "producer": "/api/v9/incidents/triage-stream", "schema": "urn:quiet-ui:schema:v9:triage-histogram",
-        "wired_inputs": "severity=all, q='', bucket=none", "freshness": "48 events · stream live", "sample_count": len(rows),
+        "backing_kind": "dto", "wired_inputs": "severity=all, q='', bucket=none", "freshness": "48 events · stream live", "sample_count": len(rows),
     }
     series = [{"bucket": b, "critical": c, "warning": w, "auth_tls": a, "nominal": n} for b, c, w, a, n in _V24_BUCKETS]
     payload = {"title": "Event Volume & Severity Timeline (24 Buckets)", "receipt": rec, "headers": list(hdrs), "rows": rows, "series": series}
@@ -355,7 +355,7 @@ def _v24_inspector_html(first: dict[str, str]) -> str:
         '<div class="w2-card-hdr"><h4 class="w2-card-title w2-inspector-title">Row Inspector</h4>'
         f'<span class="va-pill" data-variant="tag" data-state="{_badge_state(first["sev"])}" data-insp-sev>{first["sev"]}</span></div>'
         '<div class="w2-insp-empty" data-v24-insp-empty hidden><p><strong>No matching row selected</strong> — adjust the active filter or search query, or click <em>Clear filters</em> to restore rows.</p></div>'
-        '<div data-v24-insp-body><form class="va-schema-form" data-schema="urn:quiet-ui:schema:v9:triage-event" data-producer="/api/v9/incidents/triage-stream">'
+        '<div data-v24-insp-body><form class="va-schema-form" data-backing-kind="form" data-schema="urn:quiet-ui:schema:v9:triage-event" data-producer="/api/v9/incidents/triage-stream">'
         f'<dl class="w2-dl">{dl_rows}</dl></form>'
         '<div class="w2-btn-group w2-table-mt"><button type="button" class="w2-action-btn" data-v24-copy>Copy Trace Summary</button>'
         '<span class="w2-kpi-sub" role="status" aria-live="polite" data-v24-copy-status></span></div></div></aside>'
@@ -374,7 +374,7 @@ def build_v24_html() -> str:
     )
     return (
         f'<div class="w2-stack" data-v24-scope="studio"><div class="w2-kpi-grid">{kpi_html}</div>'
-        '<figure class="va-figure-card qe-figure w2-card" id="v24-hist-card" data-qe-card="v24-triage-histogram" aria-labelledby="v24-hist-title">'
+        '<figure class="va-figure-card qe-figure w2-card" id="v24-hist-card" data-qe-card="v24-triage-histogram" data-backing-ui="tabs" data-backing-kind="dto" data-producer="/api/v9/incidents/triage-stream" data-schema="urn:quiet-ui:schema:v9:triage-histogram" aria-labelledby="v24-hist-title">'
         '<div class="w2-card-hdr"><div><h2 id="v24-hist-title" class="w2-card-title">Event Volume &amp; Severity Timeline (24 Buckets · 14:00Z–15:00Z)</h2>'
         '<p class="w2-card-sub">Click any 2.5-minute bucket bar to isolate burst events across services.</p>'
         '</div><div class="w2-btn-group"><span class="va-mode-pill-inline">24-Bucket Stream</span>'
@@ -386,7 +386,7 @@ def build_v24_html() -> str:
         f'<div class="w2-toolbar" role="region" aria-label="Telemetry triage filters"><div class="w2-btn-group">{filters}</div>'
         '<div class="w2-search-wrap"><label class="w2-search-lbl" for="v24-search-input">Search stream</label>'
         '<input type="search" id="v24-search-input" class="w2-search-input" placeholder="Service, span ID, message..." data-v24-search/></div></div>'
-        '<div class="v24-split"><div class="va-table-wrap w2-table-wrap v24-table-scroll" role="region" aria-label="Telemetry event table">'
+        '<div class="v24-split"><div class="va-table-wrap w2-table-wrap v24-table-scroll" data-backing-kind="table" data-producer="/api/v9/incidents/triage-stream" data-schema="urn:quiet-ui:schema:v9:triage-events" role="region" aria-label="Telemetry event table">'
         '<table class="w2-table" data-v24-table><thead><tr><th>UTC Time</th><th>Service</th><th>Span ID</th><th>Dur.</th><th>Level</th><th>Event Summary</th></tr></thead>'
         f'<tbody data-v24-tbody>{_v24_table_body(events)}</tbody></table>'
         '<div class="va-empty-state" data-kind="filtered" data-v24-empty hidden><p><strong>No matching telemetry rows</strong> in this filter or search query.</p>'

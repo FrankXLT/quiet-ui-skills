@@ -9,7 +9,7 @@
   const state = {
     studioView: 'overview', world: '', view: '', medium: 'auto', theme: 'white',
     nav: 'auto', vp: '1920x1080', zoom: 'fit', density: 'd2', corners: 'auto',
-    scale: '100', alarm: '', presetLocked: false, isMounted: false, renderedView: '',
+    scale: '100', alarm: '', inspect: false, presetLocked: false, isMounted: false, renderedView: '',
   };
   let manifest = { worlds: [] };
 
@@ -54,6 +54,7 @@
     const urlTheme = normalizeTheme(p.get('theme')), storedTheme = readStoredTheme();
     state.theme = urlTheme || storedTheme || 'white';
     ['medium', 'theme', 'nav', 'zoom', 'density', 'corners', 'alarm'].forEach(function (k) { if (rules[k].indexOf(p.get(k)) !== -1) state[k] = p.get(k); });
+    state.inspect = p.get('quiet_inspect') === '1';
     const vp = p.get('vp') || '';
     if (vp === 'fill' || /^\d{3,4}x\d{3,4}$/.test(vp)) state.vp = vp;
     const sc = parseInt(p.get('scale') || '', 10);
@@ -91,7 +92,10 @@
   function syncUrlParams() {
     syncDemoStripLinks();
     if (state.studioView === 'overview') {
-      const want = getDefaultStudioView() !== 'overview' ? '?mode=overview' : '';
+      const op = new URLSearchParams();
+      if (getDefaultStudioView() !== 'overview') op.set('mode', 'overview');
+      if (state.inspect) op.set('quiet_inspect', '1');
+      const want = op.toString() ? '?' + op.toString() : '';
       if (window.location.search !== want) window.history.replaceState(null, '', window.location.pathname + want);
       return;
     }
@@ -106,6 +110,7 @@
     if (state.corners !== 'auto') p.set('corners', state.corners);
     if (state.scale !== '100') p.set('scale', state.scale);
     if (state.alarm) p.set('alarm', state.alarm);
+    if (state.inspect) p.set('quiet_inspect', '1');
     window.history.replaceState(null, '', window.location.pathname + '?' + p.toString());
   }
 
@@ -161,11 +166,13 @@
     const hasCustom = document.documentElement.dataset.customStyles === 'true';
     const customTok = tokStyle ? '<style>' + tokStyle.textContent + '</style>\n' : (hasCustom ? '<link rel="stylesheet" href="./styles/quiet-ui-tokens.css">\n' : '');
     const customOvr = ovrStyle ? '<style>' + ovrStyle.textContent + '</style>\n' : (hasCustom ? '<link rel="stylesheet" href="./styles/overrides.css">\n' : '');
+    const sh = window.QuietStudioSheetV9;
+    const inspAttrs = (sh && sh.isLocalPreview && sh.isLocalPreview() ? ' data-quiet-inspect-enabled="1"' : '') + (state.inspect ? ' data-quiet-inspect="1"' : '');
     return '<!DOCTYPE html>\n<html lang="en" data-theme="' + escHtml(state.theme) +
       '" data-medium="' + escHtml(med) + '" data-chromatic="' + escHtml(chrom) +
       '" data-density="' + escHtml(state.density) + '" data-corners="' + escHtml(state.corners) +
       '" data-world="' + escHtml(state.world) + '" data-view="' + escHtml(state.view) +
-      '" data-nav-shell="' + escHtml(state.nav) + '" data-effective-nav="n0" data-form-factor="desktop">\n<head>\n' +
+      '" data-nav-shell="' + escHtml(state.nav) + '" data-effective-nav="n0" data-form-factor="desktop"' + inspAttrs + '>\n<head>\n' +
       '<meta charset="utf-8">\n<base href="' + escHtml(baseHref) + '">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n' +
       customTok + '<style id="va-portal-styles">\n' + (cssEl ? cssEl.textContent : '') + '\n</style>\n' + customOvr + '</head>\n<body>\n' +
       '<div class="va-app-shell">\n  <header id="va-shell-topbar" class="va-shell-topbar"><a class="va-shell-brand" href="#stage"></a>' +
@@ -227,6 +234,7 @@
     if (state.alarm) docEl.dataset.alarmOverride = state.alarm; else delete docEl.dataset.alarmOverride;
     if (state.scale && state.scale !== '100') docEl.style.fontSize = state.scale + '%';
     else docEl.style.removeProperty('font-size');
+    if (window.QuietStudioSheetV9 && window.QuietStudioSheetV9.syncXrayControls) window.QuietStudioSheetV9.syncXrayControls(iframe, state, true);
   }
 
   function syncIframeDOM() {
@@ -236,6 +244,7 @@
     syncIframeAttributes();
     const doc = iframe.contentDocument, win = iframe.contentWindow, main = doc.getElementById('va-stage-main');
     if (main && state.renderedView !== state.view) {
+      if (win && win.QuietInspect && win.QuietInspect.closePopover) win.QuietInspect.closePopover();
       if (win && win.QuietAlarmLifecycle && win.QuietAlarmLifecycle.destroyAll) win.QuietAlarmLifecycle.destroyAll(doc);
       if (win && win.QuietEChartsAdapter && win.QuietEChartsAdapter.disposeAll) win.QuietEChartsAdapter.disposeAll(doc);
       const tpl = document.getElementById('tpl-view-' + state.view);
@@ -252,12 +261,10 @@
       }
       syncShellNav(doc, viewMeta);
       if (win && win.QuietAlarmLifecycle) win.QuietAlarmLifecycle.boot(doc);
+      if (win && win.QuietInspect && state.inspect) win.QuietInspect.setActive(true);
       state.renderedView = state.view;
       state.renderedNav = doc.documentElement.dataset.effectiveNav;
-      if (win) {
-        if (win.QuietEChartsAdapter) win.QuietEChartsAdapter.boot(doc);
-        win.scrollTo(0, 0);
-      }
+      if (win) { if (win.QuietEChartsAdapter) win.QuietEChartsAdapter.boot(doc); win.scrollTo(0, 0); }
       main.scrollTop = 0;
     } else {
       if (doc.documentElement.dataset.effectiveNav !== state.renderedNav) {
@@ -273,6 +280,7 @@
   function disposePortalCharts(iframe) {
     try {
       const w = iframe.contentWindow;
+      if (w && w.QuietInspect && w.QuietInspect.closePopover) w.QuietInspect.closePopover();
       if (w && w.QuietAlarmLifecycle && w.QuietAlarmLifecycle.destroyAll) w.QuietAlarmLifecycle.destroyAll(iframe.contentDocument);
       if (w && w.QuietEChartsAdapter && w.QuietEChartsAdapter.disposeAll) w.QuietEChartsAdapter.disposeAll(iframe.contentDocument);
     } catch (_e) {}
@@ -300,13 +308,17 @@
     document.querySelectorAll('[data-format-preset]').forEach(function (b) { const on = b.dataset.formatPreset === activeFmt; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
     const autoBtn = document.getElementById('va-preset-auto-btn');
     if (autoBtn) autoBtn.hidden = !state.presetLocked;
-    if (window.QuietStudioSheetV9) window.QuietStudioSheetV9.syncSheetControls(state, viewMeta ? viewMeta.allowed_navs : ['n0', 'n1', 'n2', 'n3', 'n4']);
+    const sh = window.QuietStudioSheetV9;
+    if (sh) {
+      sh.syncSheetControls(state, viewMeta ? viewMeta.allowed_navs : ['n0', 'n1', 'n2', 'n3', 'n4']);
+      if (sh.syncXrayControls) sh.syncXrayControls(document.getElementById('va-stage-portal'), state, false);
+    }
   }
 
   function syncExternalMode(iframe) {
     const base = resolveDocsAsset('bench/evidence-bench.html');
     const q = '?embed=1&theme=' + encodeURIComponent(state.theme) + '&density=' + encodeURIComponent(state.density) +
-      '&corners=' + encodeURIComponent(state.corners) + '&medium=' + (state.medium === 'm1' ? 'm1' : 'm2');
+      '&corners=' + encodeURIComponent(state.corners) + '&medium=' + (state.medium === 'm1' ? 'm1' : 'm2') + (state.inspect ? '&quiet_inspect=1' : '');
     const doSync = function () {
       const d = getActiveDimensions();
       if (window.QuietStudioSheetV9) window.QuietStudioSheetV9.postExternalSync(iframe, state, d ? d.width : (iframe.clientWidth || window.innerWidth));
@@ -351,10 +363,8 @@
   }
 
   function openComponents() { state.studioView = 'components'; state.alarm = ''; applyState(false); }
-  function openBridgeDialog() {
-    const worldObj = findWorld(state.world), viewMeta = findView(worldObj, state.view);
-    if (window.QuietStudioSheetV9) window.QuietStudioSheetV9.openBridgeDialog(worldObj, viewMeta);
-  }
+  function openBridgeDialog() { const w = findWorld(state.world); if (window.QuietStudioSheetV9) window.QuietStudioSheetV9.openBridgeDialog(w, findView(w, state.view)); }
+  function toggleInspect() { state.inspect = !state.inspect; syncBarControls(); syncUrlParams(); if (window.QuietStudioSheetV9 && window.QuietStudioSheetV9.syncXrayControls) window.QuietStudioSheetV9.syncXrayControls(document.getElementById('va-stage-portal'), state, true); }
   function printActiveStage() { const iframe = document.getElementById('va-stage-portal'); if (iframe && iframe.contentWindow) { iframe.contentWindow.focus(); iframe.contentWindow.print(); } }
   function stepView(delta) {
     state.presetLocked = false; state.alarm = '';
@@ -416,22 +426,19 @@
     ['density', 'corners'].forEach(function (k) { bind('va-' + k + '-select', 'change', function (e) { state[k] = e.target.value; state.presetLocked = true; applyState(false); }); });
     const onRotate = function () { const d = getActiveDimensions(); if (d) { state.vp = d.height + 'x' + d.width; state.presetLocked = true; applyState(false); } };
     const onZoom = function () { state.zoom = (state.zoom === 'fit') ? '1:1' : 'fit'; updatePortalDimensions(); syncBarControls(); syncUrlParams(); };
-    [['va-step-prev', function () { stepView(-1); }], ['va-step-next', function () { stepView(1); }], ['va-preset-auto-btn', resetAutoPreset],
+    [['va-step-prev', function () { stepView(-1); }], ['va-step-next', function () { stepView(1); }], ['va-preset-auto-btn', resetAutoPreset], ['va-xray-btn', toggleInspect],
      ['va-bridge-btn', openBridgeDialog], ['va-customize-btn', function () { const s = document.getElementById('va-customize-sheet'); if (s && s.showModal) s.showModal(); }]
     ].forEach(function (p) { bind(p[0], 'click', p[1]); });
-    if (window.QuietStudioSheetV9) window.QuietStudioSheetV9.initSheetEvents(state, applyState, onRotate, onZoom, printActiveStage, resetAutoPreset);
+    if (window.QuietStudioSheetV9) {
+      window.QuietStudioSheetV9.initSheetEvents(state, applyState, onRotate, onZoom, printActiveStage, resetAutoPreset);
+      if (window.QuietStudioSheetV9.initXraySync) window.QuietStudioSheetV9.initXraySync(state, toggleInspect, function () { syncBarControls(); syncUrlParams(); });
+    }
     initSiteThemeListener();
-    window.addEventListener('resize', function () {
-      if (window.innerWidth >= 700 && window.QuietStudioSheetV9) window.QuietStudioSheetV9.untuckStudioBar();
-      if (state.studioView !== 'overview') { updatePortalDimensions(); if (state.studioView === 'examples') syncIframeDOM(); }
-    });
-    window.QuietPortalResize.initResizeHandles(
-      document.getElementById('va-portal-scaler'), document.getElementById('va-stage-portal'), document.getElementById('va-portal-mat'),
-      function (w, h) { state.vp = w + 'x' + h; state.presetLocked = true; if (state.studioView === 'examples') syncIframeDOM(); syncUrlParams(); syncBarControls(); }
-    );
+    window.addEventListener('resize', function () { if (window.innerWidth >= 700 && window.QuietStudioSheetV9) window.QuietStudioSheetV9.untuckStudioBar(); if (state.studioView !== 'overview') { updatePortalDimensions(); if (state.studioView === 'examples') syncIframeDOM(); } });
+    window.QuietPortalResize.initResizeHandles(document.getElementById('va-portal-scaler'), document.getElementById('va-stage-portal'), document.getElementById('va-portal-mat'), function (w, h) { state.vp = w + 'x' + h; state.presetLocked = true; if (state.studioView === 'examples') syncIframeDOM(); syncUrlParams(); syncBarControls(); });
   }
 
-  window.QuietStudioPortalV9 = { state: state, applyState: applyState, applyTheme: applyTheme, openBridgeDialog: openBridgeDialog, openExamples: openExamples, openComponents: openComponents, stepView: stepView, resetAutoPreset: resetAutoPreset };
+  window.QuietStudioPortalV9 = { state: state, applyState: applyState, applyTheme: applyTheme, openBridgeDialog: openBridgeDialog, openExamples: openExamples, openComponents: openComponents, stepView: stepView, resetAutoPreset: resetAutoPreset, toggleInspect: toggleInspect };
   window.addEventListener('DOMContentLoaded', function () {
     loadManifest(); readUrlParams();
     if (window.QuietStudioLandingV9) window.QuietStudioLandingV9.renderLanding(manifest, window.QuietStudioPortalV9);

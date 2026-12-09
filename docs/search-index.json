@@ -1,6 +1,6 @@
 {
   "version": "1.5.0",
-  "updated_at": "2026-11-27",
+  "updated_at": "2026-12-08",
   "pillar": "projects",
   "project": "quiet-ui-skills",
   "project_title": "Quiet User Interface Skills",
@@ -11,7 +11,7 @@
       "pillar": "projects",
       "title": "Quiet User Interface Skills",
       "category": "Overview",
-      "summary": "Quiet User Interface Skills gives developers and AI coding agents a zero-dependency design system, schema-bound read-only form controllers, calibrated 3-stop Plot | Table |...",
+      "summary": "Quiet User Interface Skills gives developers and AI coding agents a zero-dependency design system with a Zero-Chrome End-User Default (backing_ui='none'), format-agnostic...",
       "keywords": [
         "quiet-ui",
         "quiet-evidence",
@@ -35,9 +35,9 @@
     {
       "id": "quiet-ui-skills-pillar-quiet-ui",
       "pillar": "projects",
-      "title": "Calm Layouts & Automatic Quality Checks",
+      "title": "Calm Layouts, Anti-Retrofit & Quality Checks",
       "category": "Highlight",
-      "summary": "Ship clean pages across phones, tablets, desktops, and printouts in 4 readable themes with accessible Schema-Bound Read-Only Form Controllers, helpful empty states, and WF-11...",
+      "summary": "Ship zero-chrome end-user pages across phones, tablets, desktops, and printouts in 4 readable themes with accessible Schema-Bound Form Controllers, helpful empty states, opt-in...",
       "keywords": [
         "quiet-ui-skills",
         "pillar-quiet-ui",
@@ -45,16 +45,16 @@
         "quiet-ui",
         "calm",
         "layouts",
-        "automatic",
+        "anti-retrofit",
         "quality",
         "checks",
         "ship",
-        "clean",
+        "zero-chrome",
+        "end-user",
         "pages",
         "across",
         "phones",
-        "tablets",
-        "desktops"
+        "tablets"
       ],
       "url": "https://projects.oaworkbench.org/quiet-ui-skills/#pillar-quiet-ui"
     },
@@ -63,7 +63,7 @@
       "pillar": "projects",
       "title": "Calibrated Charts & System Diagrams",
       "category": "Highlight",
-      "summary": "Compile clean 1-2-5 scaled plots, waveforms, bitfields, and system diagrams from structured JSON with 3-stop Plot | Table | JSON switching, Connection Receipts, zero runtime...",
+      "summary": "Compile clean 1-2-5 scaled plots, waveforms, bitfields, and system diagrams from structured JSON (default backing_ui='none', optional Table toggle, or reference Plot | Table |...",
       "keywords": [
         "quiet-ui-skills",
         "pillar-quiet-evidence",

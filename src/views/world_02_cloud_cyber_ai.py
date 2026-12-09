@@ -242,6 +242,7 @@ def _build_v06_html(corpus: dict[str, Any], specs: dict[str, dict[str, Any]]) ->
     cal_spec = copy.deepcopy(specs["cal_plot"])
     cal_spec["provenance"] = {
         "producer": "/api/v9/calibration/reliability-bins",
+        "backing_kind": "dto",
         "wired_inputs": ["bin_filter=all (N=10)"],
         "freshness": "CLS-ROUTER-V4 · live",
         "sample_count": 10,

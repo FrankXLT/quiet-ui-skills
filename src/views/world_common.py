@@ -38,9 +38,11 @@ except ImportError:
 _INV_TOKENS = (("Baseline", "baseline"), ("Provenance", "provenance"), ("Margin", "margin"), ("Disposition", "disposition"))
 
 
-def embed_compile(spec: dict[str, Any], rigor: str, medium: str) -> str:
+def embed_compile(spec: dict[str, Any], rigor: str, medium: str, backing_ui: str = "tabs") -> str:
     """Compile a v9 evidence JSON spec cleanly for embedded stage placement."""
-    return compile_spec(spec, rigor=rigor, medium=medium, theme="white", include_spec_drawer=False, chrome="embedded")
+    return compile_spec(
+        spec, rigor=rigor, medium=medium, theme="white", include_spec_drawer=False, chrome="embedded", backing_ui=backing_ui,
+    )
 
 
 def slice_schematic_panel(

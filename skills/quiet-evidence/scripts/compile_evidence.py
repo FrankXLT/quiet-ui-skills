@@ -26,7 +26,7 @@ from compilers import (  # noqa: E402
     compile_table,
     compile_waveform,
 )
-from compilers.civic_matrix_and_export import wrap_takeaway_card  # noqa: E402
+from compilers.civic_matrix_and_export import build_export_payload, extract_table_model, wrap_takeaway_card  # noqa: E402
 from compilers.echarts_adapter import render_ecosystem_drawer  # noqa: E402
 from compilers.tokens_and_scales import esc  # noqa: E402
 
@@ -118,6 +118,7 @@ def _wrap_standalone_html(body_html: str, title: str, theme: str, medium: str) -
             "src/css/19-alarm-lifecycle.css",
             "src/css/20-wave2-archetypes.css",
             "src/css/21-workbench-craft.css",
+            "src/css/22-quiet-inspect.css",
         ),
     ) or _FALLBACK_TOKENS_CSS
     js = _load_bundle_asset(
@@ -130,17 +131,20 @@ def _wrap_standalone_html(body_html: str, title: str, theme: str, medium: str) -
             "src/js/quiet-cyclical-whiskers.js",
             "src/js/quiet-period-stepper.js",
             "src/js/quiet-card-export.js",
+            "src/js/quiet-inspect.js",
         ),
     )
+    safe_css = css.replace("</style", r"<\/style")
+    safe_js = js.replace("</script", r"<\/script")
     scheme = "dark" if theme in {"dark", "dark-paper"} else "light"
     return (
         "<!DOCTYPE html>\n"
         f'<html lang="en" data-theme="{esc(theme)}" data-medium="{esc(medium)}">\n<head>\n'
         '<meta charset="utf-8" />\n<meta name="viewport" content="width=device-width, initial-scale=1.0" />\n'
         f'<meta name="color-scheme" content="{scheme}" />\n<title>{esc(title)}</title>\n'
-        f"<style>\n{css}\n</style>\n</head>\n<body>\n"
+        f"<style>\n{safe_css}\n</style>\n</head>\n<body>\n"
         f'<main class="qe-bench-main" tabindex="-1">{body_html}</main>\n'
-        + (f"<script>\n{js}\n</script>\n" if js else "")
+        + (f"<script>\n{safe_js}\n</script>\n" if safe_js else "")
         + "</body>\n</html>\n"
     )
 
@@ -165,6 +169,7 @@ def _compile_single_dict(
     include_wrapper: bool,
     include_spec_drawer: bool,
     chrome: str = "bench",
+    backing_ui: str | None = None,
 ) -> str:
     modality = detect_modality(data)
     meta = data.get("metadata") or {}
@@ -174,9 +179,29 @@ def _compile_single_dict(
     if not include_wrapper:
         return inner_html
 
+    raw_bui = backing_ui if (backing_ui is not None and str(backing_ui).strip() != "") else data.get("backing_ui")
+    eff_backing = str(raw_bui).strip().lower() if (raw_bui is not None and str(raw_bui).strip() != "") else "none"
+    if eff_backing not in {"none", "table", "tabs"}:
+        raise ValueError(f"Unsupported backing_ui: {eff_backing!r}")
+    prov = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
+    eff_producer = str(prov.get("producer") or data.get("producer") or f"compile_evidence:{modality}")
+    eff_schema = str(data.get("$schema") or prov.get("schema") or f"urn:quiet-ui:schema:v9:{modality}")
+    eff_kind = str(prov.get("backing_kind") or data.get("backing_kind") or ("table" if modality == "table" else "dto")).strip().lower()
+
     fig_id = esc(data.get("id", f"qe-{modality}"))
     is_editorial = chrome == "editorial" or bool(data.get("editorial"))
-    inner_html = wrap_takeaway_card(data, inner_html, modality, fig_id, editorial=is_editorial)
+    inner_html = wrap_takeaway_card(data, inner_html, modality, fig_id, editorial=is_editorial, backing_ui=eff_backing)
+    actual_backing = (
+        "tabs"
+        if ('data-qe-view="json"' in inner_html or "va-card-json-panel" in inner_html)
+        else ("table" if ('data-qe-view="table"' in inner_html or "va-card-table-panel" in inner_html) else ("export" if 'class="va-card-actions"' in inner_html else "none"))
+    )
+    payload_script = ""
+    if 'class="qe-export-payload"' not in inner_html:
+        hdrs, rws = extract_table_model(data)
+        payload = build_export_payload(data, hdrs, rws)
+        safe_json = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+        payload_script = f'<script type="application/json" class="qe-export-payload">{safe_json}</script>'
     raw_title = str(meta.get("title", modality.title()))
     title = _format_figure_math_html(raw_title)
     desc = str(meta.get("description", ""))
@@ -203,7 +228,9 @@ def _compile_single_dict(
     return (
         f'<figure class="{fig_cls}" id="{fig_id}" '
         f'data-qe-modality="{esc(modality)}" data-qe-rigor="{esc(eff_rigor)}" '
-        f'data-qe-medium="{esc(medium)}" data-qe-theme="{esc(theme)}">'
+        f'data-qe-medium="{esc(medium)}" data-qe-theme="{esc(theme)}" '
+        f'data-backing-ui="{esc(actual_backing)}" data-backing-kind="{esc(eff_kind)}" '
+        f'data-producer="{esc(eff_producer)}" data-schema="{esc(eff_schema)}">'
         f'<div class="va-figure-hdr qe-card-head">'
         f'<h2 class="qe-fig-title">{title}</h2>'
         f'{badges}'
@@ -212,6 +239,7 @@ def _compile_single_dict(
         f"{caption}"
         f"{eco_drawer}"
         f"{drawer}"
+        f"{payload_script}"
         "</figure>"
     )
 
@@ -225,6 +253,7 @@ def compile_spec(
     include_spec_drawer: bool = True,
     standalone: bool = False,
     chrome: str = "bench",
+    backing_ui: str | None = None,
 ) -> str:
     """Compile a JSON evidence spec (or list of specs) into semantic HTML/SVG."""
     if isinstance(spec, (str, Path)):
@@ -236,13 +265,13 @@ def compile_spec(
 
     if isinstance(data, list):
         frags = [
-            _compile_single_dict(item, json.dumps(item, indent=2), rigor, medium, theme, include_wrapper, include_spec_drawer, chrome)
+            _compile_single_dict(item, json.dumps(item, indent=2), rigor, medium, theme, include_wrapper, include_spec_drawer, chrome, backing_ui)
             for item in data if isinstance(item, dict)
         ]
         body = "\n".join(frags)
         doc_title = "Quiet UI Compiled Evidence Collection"
     elif isinstance(data, dict):
-        body = _compile_single_dict(data, raw_text, rigor, medium, theme, include_wrapper, include_spec_drawer, chrome)
+        body = _compile_single_dict(data, raw_text, rigor, medium, theme, include_wrapper, include_spec_drawer, chrome, backing_ui)
         doc_title = str((data.get("metadata") or {}).get("title", "Quiet UI Evidence"))
     else:
         raise ValueError(f"Expected JSON object or array of objects, got {type(data).__name__}")
@@ -259,6 +288,7 @@ def main() -> None:
     parser.add_argument("--medium", choices=["m1", "m2", "m3", "m4", "m5", "m6", "m7"], default="m2")
     parser.add_argument("--theme", choices=["white", "paper", "dark-paper", "dark"], default="white")
     parser.add_argument("--chrome", choices=["bench", "embedded", "editorial"], default="bench")
+    parser.add_argument("--backing-ui", choices=["none", "table", "tabs"], default=None)
     parser.add_argument("--standalone", action="store_true", help="Wrap output in full self-contained HTML5 doc")
     parser.add_argument("--fragment", action="store_true", help="Force HTML fragment output even when writing --out .html")
     parser.add_argument("--out", default=None, help="Optional output HTML path")
@@ -272,6 +302,7 @@ def main() -> None:
         theme=args.theme,
         standalone=use_standalone,
         chrome=args.chrome,
+        backing_ui=args.backing_ui,
     )
     if args.out:
         Path(args.out).write_text(html_out, encoding="utf-8")

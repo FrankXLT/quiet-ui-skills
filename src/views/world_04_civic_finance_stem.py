@@ -115,9 +115,15 @@ def _build_v11_html(corpus: dict[str, Any], specs: dict[str, dict[str, Any]]) ->
     drawdown_spec = copy.deepcopy(specs["drawdown"])
     drawdown_spec["provenance"] = {
         "producer": "/api/v9/treasury/drawdown-stress",
+        "backing_kind": "solver",
         "wired_inputs": ["shock=+250 bps", "horizon=Q1-Q8 (N=8)"],
         "freshness": "Q4 snapshot · live",
         "sample_count": 8,
+    }
+    drawdown_spec["solver"] = {
+        "inputs": {"horizon_yr": 2, "shock_bps": shock, "horizon": "all", "floor_pct": floor_pct},
+        "formula": "drawdown(t) = f(shock_bps, duration_drift)",
+        "outputs": {"peak_bps": round((q1_pct - q8_pct) * 100), "recovery_q": "Q8", "status": f"HEADROOM +{q8_pct - floor_pct:.1f}%"},
     }
     plot_html = embed_compile(drawdown_spec, "L3", "m3")
 
@@ -152,7 +158,7 @@ def _build_v11_html(corpus: dict[str, Any], specs: dict[str, dict[str, Any]]) ->
       </div>
     </div>
     <div id="v11-shock-readout" class="v9-filter-readout va-sheet-hide" aria-live="polite">+{shock} bps Canonical Stress: Q1 {q1_pct:.1f}% -&gt; Q8 {q8_pct:.1f}% ± 1.8% (+{q8_pct - floor_pct:.1f}% headroom above 20.0% floor).</div>
-    <form id="v11-solver-form" class="va-schema-form" data-schema="urn:quiet-ui:schema:v9:treasury-stress" data-producer="/api/v9/treasury/drawdown-stress">
+    <form id="v11-solver-form" class="va-schema-form" data-backing-kind="form" data-schema="urn:quiet-ui:schema:v9:treasury-stress" data-producer="/api/v9/treasury/drawdown-stress">
       <div class="v9-kpi-strip">
         <div class="v9-kpi-tile">
           <label for="v11-q1-val" class="va-kicker">Q1 OPENING LIQUIDITY</label>

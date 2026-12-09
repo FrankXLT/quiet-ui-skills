@@ -46,6 +46,7 @@ __VIEW_OPTIONS__
       <button type="button" id="va-bridge-btn" class="va-studio-btn va-examples-only" aria-label="Design Rationale" title="Design Rationale and Quality Checks">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.5v4" fill="none"/><circle cx="8" cy="4.8" r="0.7" fill="currentColor"/></svg><span>Why?</span>
       </button>
+      <button type="button" id="va-xray-btn" class="va-bar-pill" aria-pressed="false" title="Toggle Dev X-Ray (Alt+Shift+I)">X-Ray</button>
 
       <button type="button" id="va-customize-btn" class="va-studio-btn va-gear-btn" aria-label="Settings" title="Appearance &amp; Display Settings">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" fill="none"/></svg>
@@ -171,6 +172,13 @@ __WORLD_OPTIONS__
           </select>
           <button type="button" id="va-sheet-rotate-btn" class="va-studio-btn" aria-label="Rotate Device Viewport" title="Rotate Viewport"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.4-3.5" fill="none"/><path d="M13 2.5v2.8h-2.8" fill="none"/></svg></button>
           <button type="button" id="va-sheet-zoom-btn" class="va-studio-btn" title="Toggle Fit vs 1:1">FIT</button>
+        </div>
+      </div>
+
+      <div class="va-customize-field" id="va-sheet-xray-field">
+        <span class="va-customize-label">DEVELOPER TOOLS</span>
+        <div class="va-sheet-stage-row">
+          <button type="button" id="va-sheet-xray-btn" class="va-studio-btn" aria-pressed="false">Dev X-Ray Inspector</button>
         </div>
       </div>
 

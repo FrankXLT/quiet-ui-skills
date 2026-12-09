@@ -70,7 +70,7 @@ class TestCivicCompilersAndExport(unittest.TestCase):
         self.assertIn("<polygon", dumb_html)
         self.assertIn("(unchanged)", dumb_html)
 
-        sub_html = compile_spec(specs[2], rigor="L1", theme="white")
+        sub_html = compile_spec(specs[2], rigor="L1", theme="white", backing_ui="tabs")
         self.assertIn("All Adults", sub_html)
         self.assertIn("Adults Ages 18–29", sub_html)
         self.assertIn("is-overall", sub_html)
@@ -86,7 +86,7 @@ class TestCivicCompilersAndExport(unittest.TestCase):
         self.assertNotIn("…", slope_html)
         self.assertNotIn("...", slope_html)
 
-        mat_html = compile_spec(specs[4], rigor="L2", theme="white")
+        mat_html = compile_spec(specs[4], rigor="L2", theme="white", backing_ui="tabs")
         self.assertIn("va-diverging-matrix", mat_html)
         self.assertIn('data-diverge="pos-hi"', mat_html)
         self.assertIn('data-diverge="flat"', mat_html)
@@ -98,21 +98,26 @@ class TestCivicCompilersAndExport(unittest.TestCase):
         self.assertIn("Copy for AI", mat_html)
         self.assertIn('role="status"', mat_html)
 
+        default_frag = compile_spec(specs[0])
+        self.assertIn('data-backing-ui="none"', default_frag)
+        self.assertNotIn("data-qe-view", default_frag)
+        self.assertNotIn("va-connection-receipt", default_frag)
+
         for idx in (0, 1, 3):
-            frag = compile_spec(specs[idx])
+            frag = compile_spec(specs[idx], backing_ui="tabs")
             for needle in ('data-qe-view="plot"', 'data-qe-view="table"', 'data-qe-view="json"', "va-card-json-panel", "va-connection-receipt", "qe-caption-sr", 'class="num"', 'hidden="until-found"', 'data-qe-copy="ai"'):
                 self.assertIn(needle, frag)
             self.assertNotIn('data-qe-view="chart"', frag)
             self.assertEqual(_receipt_counts(frag), [4])
 
-        ed_frag = compile_spec(specs[0], rigor="L1", theme="white", chrome="editorial", include_spec_drawer=False)
+        ed_frag = compile_spec(specs[0], rigor="L1", theme="white", chrome="editorial", include_spec_drawer=False, backing_ui="tabs")
         for needle in ("is-editorial", "data-qe-editorial-toggle", "Show data table", "data-qe-editorial-json", "Inspect JSON", "va-editorial-footer-line", '<div class="va-card-table-panel" id=', "va-card-json-panel", "va-connection-receipt"):
             self.assertIn(needle, ed_frag)
         self.assertTrue("va-card-actions" not in ed_frag and "va-card-table-panel va-table-wrap" not in ed_frag)
         self.assertEqual(_receipt_counts(ed_frag), [4])
 
         for p_rel in ("content/corpora/02-cloud-cyber-and-ai-ops/evidence/v06_ai_calibration_plot.json", "content/corpora/04-civic-finance-and-stem-learning/evidence/v11_treasury_drawdown_plot.json"):
-            curve_frag = compile_spec(REPO_ROOT / p_rel, rigor="L3", medium="m3")
+            curve_frag = compile_spec(REPO_ROOT / p_rel, rigor="L3", medium="m3", backing_ui="tabs")
             for needle in ('data-qe-view="plot"', 'data-qe-view="table"', 'data-qe-view="json"', "va-card-json-panel", "va-connection-receipt", "± u_y"):
                 self.assertIn(needle, curve_frag)
             self.assertEqual(_receipt_counts(curve_frag), [4])

@@ -62,6 +62,7 @@ def bundle_stage_css(repo_root: Path) -> str:
         "src/css/19-alarm-lifecycle.css",
         "src/css/20-wave2-archetypes.css",
         "src/css/21-workbench-craft.css",
+        "src/css/22-quiet-inspect.css",
     ):
         fpath = repo_root / rel
         if fpath.exists():
@@ -88,6 +89,7 @@ def bundle_stage_js(repo_root: Path) -> str:
             "src/js/quiet-period-stepper.js",
             "src/js/quiet-sankey-layout.js",
             "src/js/quiet-card-export.js",
+            "src/js/quiet-inspect.js",
             "src/js/quiet-v11-solver.js",
             "src/js/echarts-quiet-adapter.js",
             "src/js/world-01-interactions.js",

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import math
 import re
@@ -309,20 +310,27 @@ def build_export_payload(spec: dict[str, Any], headers: list[str], rows: list[li
     is_cart = isinstance(spec.get("series"), list) and kind not in {"us_hex_tile_map", "arrow_dumbbell", "dumbbell", "paired_subgroup_bars", "dual_slopegraph"} and not (isinstance(spec.get("columns"), list) and isinstance(spec.get("rows"), list))
     cart_pts = sum(len(sr.get("data_points") or sr.get("points") or []) for sr in (spec.get("series") or []) if isinstance(sr, dict)) if is_cart else 0
     sample_count = int(raw_count) if raw_count is not None else max(len(rows), cart_pts)
+    backing_kind = str(prov.get("backing_kind") or spec.get("backing_kind") or ("table" if "table" in str(spec.get("$schema") or spec.get("modality") or "").lower() else "dto")).strip().lower()
     receipt = {
         "producer": str(prov.get("producer") or meta.get("producer") or "compile_evidence.py"),
         "schema": str(spec.get("$schema") or prov.get("schema") or meta.get("schema") or "$schema"),
+        "backing_kind": backing_kind,
         "wired_inputs": wired_inputs,
         "freshness": str(prov.get("freshness") or meta.get("freshness") or prov.get("epoch") or meta.get("epoch") or prov.get("vintage") or meta.get("vintage") or "Build snapshot"),
         "sample_count": sample_count,
     }
     clean_headers, clean_rows = [str(h) for h in headers], [[str(c) for c in r] for r in rows]
-    return {
+    payload: dict[str, Any] = {
         "title": title, "subtitle": subtitle, "note": note, "source": source,
         "tsv": "\n".join(tsv_lines), "markdown": "\n".join(md_parts),
         "headers": clean_headers, "rows": clean_rows,
         "series": _extract_compact_series(spec, clean_headers, clean_rows), "receipt": receipt,
     }
+    if isinstance(spec.get("solver"), dict):
+        payload["solver"] = spec["solver"]
+    if isinstance(spec.get("markdown_doc"), str):
+        payload["markdown_doc"] = spec["markdown_doc"]
+    return payload
 
 
 def _build_takeaway_table_panel(safe_id: str, title: str, headers: list[str], rows: list[list[str]], editorial: bool, sample_count: int | None = None) -> str:
@@ -378,65 +386,60 @@ def _build_takeaway_json_panel(safe_id: str, payload: dict[str, Any], editorial:
     )
 
 
-def wrap_takeaway_card(spec: dict[str, Any], inner_html: str, modality: str, fig_id: str, editorial: bool = False) -> str:
-    """Wrap figure content with subtitle, 3-stop Plot/Table/JSON controls, export payload, & Note/Source."""
+def wrap_takeaway_card(spec: dict[str, Any], inner_html: str, modality: str, fig_id: str, editorial: bool = False, backing_ui: str | None = None) -> str:
+    """Wrap figure content with subtitle, backing-UI controls (none|table|tabs), export payload, & Note/Source."""
+    raw_ui = backing_ui if (backing_ui is not None and str(backing_ui).strip() != "") else spec.get("backing_ui")
+    ui_mode = str(raw_ui).strip().lower() if (raw_ui is not None and str(raw_ui).strip() != "") else "none"
+    if ui_mode not in {"none", "table", "tabs"}:
+        raise ValueError(f"Unsupported backing_ui: {ui_mode!r}")
     meta = spec.get("metadata") or {}
     subtitle, note = str(meta.get("subtitle") or ""), str(meta.get("note") or spec.get("baseline_note") or "")
     source = str(meta.get("source") or meta.get("provenance") or "")
     if not (spec.get("takeaway") or spec.get("takeaway_actions") or subtitle or note or source):
         return inner_html
-
-    safe_id = esc(fig_id)
+    safe_id = esc(html.unescape(str(fig_id)))
     headers, rows = extract_table_model(spec)
     kind = str(spec.get("plot_kind") or "").lower()
     compact_bars = kind == "paired_subgroup_bars" and len(spec.get("groups") or spec.get("items") or []) <= 6 and spec.get("table_toggle") is not True
-    has_table_toggle = modality != "table" and not compact_bars and spec.get("table_toggle") is not False and (bool(headers) or bool(spec.get("takeaway")))
+    has_table_toggle = modality not in ("table", "scalar") and not compact_bars and spec.get("table_toggle") is not False and (bool(headers) or bool(spec.get("takeaway")))
     payload = build_export_payload(spec, headers, rows)
     safe_json = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
-
     sub_html = f'<p class="qe-takeaway-subtitle">{esc(subtitle)}</p>' if subtitle else ""
+    payload_script = f'<script type="application/json" class="qe-export-payload">{safe_json}</script>'
+    footer_bits = [f'<p class="qe-takeaway-note"><strong>Note:</strong> {esc(note)}</p>'] if note else []
+    if ui_mode == "none" or modality == "scalar" or (ui_mode == "table" and not has_table_toggle):
+        if source:
+            footer_bits.append(f'<p class="qe-takeaway-source"><strong>Source:</strong> {esc(source)}</p>')
+        footer_html = f'<footer class="qe-takeaway-footer">{"".join(footer_bits)}</footer>' if footer_bits else ""
+        return f'{sub_html}<div class="va-card-visual" data-qe-visual>{inner_html}</div>{footer_html}{payload_script}'
+
+    include_json = ui_mode == "tabs"
     actions_html = ""
-    if not editorial:
+    if not editorial and (has_table_toggle or include_json):
+        json_btn = f'<button type="button" class="va-seg-btn" data-qe-view="json" aria-pressed="false" aria-controls="{safe_id}-json">JSON</button>' if include_json else ""
         toggle_btns = (
             '<div class="va-toolbar-joined va-chart-table-switch" role="group" aria-label="View format" data-qe-mode="plot">'
             f'<button type="button" class="va-seg-btn is-active" data-qe-view="plot" aria-pressed="true" aria-controls="{safe_id}-chart">Plot</button>'
-            f'<button type="button" class="va-seg-btn" data-qe-view="table" aria-pressed="false" aria-controls="{safe_id}-table">Table</button>'
-            f'<button type="button" class="va-seg-btn" data-qe-view="json" aria-pressed="false" aria-controls="{safe_id}-json">JSON</button></div>'
+            f'<button type="button" class="va-seg-btn" data-qe-view="table" aria-pressed="false" aria-controls="{safe_id}-table">Table</button>{json_btn}</div>'
         ) if has_table_toggle else ""
+        ai_btn = '<button type="button" class="va-action-btn" data-qe-copy="ai">Copy for AI</button>' if include_json else ""
         actions_html = (
             f'<div class="va-card-actions" data-qe-card="{safe_id}">{toggle_btns}<div class="va-copy-group">'
-            '<button type="button" class="va-action-btn" data-qe-copy="tsv">Copy data</button>'
-            '<button type="button" class="va-action-btn" data-qe-copy="ai">Copy for AI</button>'
+            f'<button type="button" class="va-action-btn" data-qe-copy="tsv">Copy data</button>{ai_btn}'
             '<span class="va-copy-status qe-copy-status" role="status" aria-live="polite"></span></div></div>'
         )
-
     table_panel = _build_takeaway_table_panel(safe_id, str(payload["title"]), headers, rows, editorial, sample_count=int(payload["receipt"]["sample_count"])) if has_table_toggle else ""
-    json_panel = _build_takeaway_json_panel(safe_id, payload, editorial) if has_table_toggle else ""
-    footer_bits = [f'<p class="qe-takeaway-note"><strong>Note:</strong> {esc(note)}</p>'] if note else []
+    json_panel = _build_takeaway_json_panel(safe_id, payload, editorial) if (has_table_toggle and include_json) else ""
     if editorial:
         src_parts = [f"<span><strong>Source:</strong> {esc(source)}</span>" if source else "<span><strong>Source:</strong> Public Dataset</span>"]
         if has_table_toggle:
-            src_parts.append(
-                '<span class="va-footer-sep" aria-hidden="true">·</span>'
-                f'<button type="button" class="va-footer-link" data-qe-editorial-toggle aria-controls="{safe_id}-table">Show data table</button>'
-                '<span class="va-footer-sep" aria-hidden="true">·</span>'
-                f'<button type="button" class="va-footer-link" data-qe-editorial-json aria-controls="{safe_id}-json">Inspect JSON</button>'
-            )
-        src_parts.append(
-            '<span class="va-footer-sep" aria-hidden="true">·</span>'
-            '<button type="button" class="va-footer-link va-footer-copy-link" data-qe-copy="ai"><span class="va-copy-link-label">Copy for AI</span></button>'
-            '<span class="va-copy-status qe-copy-status qe-caption-sr" role="status" aria-live="polite"></span>'
-        )
+            src_parts.append(f'<span class="va-footer-sep" aria-hidden="true">·</span><button type="button" class="va-footer-link" data-qe-editorial-toggle aria-controls="{safe_id}-table">Show data table</button>')
+            if include_json:
+                src_parts.append(f'<span class="va-footer-sep" aria-hidden="true">·</span><button type="button" class="va-footer-link" data-qe-editorial-json aria-controls="{safe_id}-json">Inspect JSON</button>')
+        if include_json:
+            src_parts.append('<span class="va-footer-sep" aria-hidden="true">·</span><button type="button" class="va-footer-link va-footer-copy-link" data-qe-copy="ai"><span class="va-copy-link-label">Copy for AI</span></button><span class="va-copy-status qe-copy-status qe-caption-sr" role="status" aria-live="polite"></span>')
         footer_bits.append(f'<p class="qe-takeaway-source va-editorial-footer-line" data-qe-card="{safe_id}">{"".join(src_parts)}</p>')
     elif source:
         footer_bits.append(f'<p class="qe-takeaway-source"><strong>Source:</strong> {esc(source)}</p>')
     footer_html = f'<footer class="qe-takeaway-footer">{"".join(footer_bits)}</footer>' if footer_bits else ""
-
-    return (
-        f"{sub_html}{actions_html}"
-        f'<div class="va-card-chart-panel" id="{safe_id}-chart">{inner_html}</div>'
-        f"{table_panel}{json_panel}{footer_html}"
-        f'<script type="application/json" class="qe-export-payload">{safe_json}</script>'
-    )
-
-
+    return f'{sub_html}{actions_html}<div class="va-card-chart-panel" id="{safe_id}-chart">{inner_html}</div>{table_panel}{json_panel}{footer_html}{payload_script}'

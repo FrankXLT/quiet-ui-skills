@@ -23,6 +23,7 @@ _SH_TOP = frozenset({"va-studio-bar", "qe-topbar", "oaw-topbar", "va-demo-site-s
 _PICK_AT = frozenset("data-sheet-theme data-theme data-medium data-format-preset data-density data-density-stop data-density-mode".split())
 _VIS_DA = frozenset({"data-variant", "data-state", "data-active", "data-pressed", "data-open", "data-testid"})
 _REC_FIELDS = ("producer", "schema", "wired_inputs", "freshness_count")
+_XRAY_CLS = frozenset({"va-xray-pill", "va-xray-close", "va-xray-copy", "va-xray-root", "va-xray-popover"})
 _SHAPES = {"path": ("d",), "polyline": ("points",), "polygon": ("points",), "circle": ("cx", "cy"), "ellipse": ("cx", "cy"), "rect": ("x", "y", "width", "height"), "line": ("x1", "x2", "y1", "y2")}
 _STUB_RE = re.compile(r"\b(?:TODO|TBD|Coming\s+soon|Pending\s+implementation|Lorem\s+ipsum)\b", re.I)
 _UNIT_RE = re.compile(r"(?:\([^)]*[A-Za-z%°µμΩ$0-9][^)]*\)|\[[^\]]*[A-Za-z%°µμΩ$0-9][^\]]*\]|/\s*[A-Za-z%°µμΩ$]+)")
@@ -100,6 +101,7 @@ class _WiringDOMParser(HTMLParser):
         self.output_names, self.payload_keys, self.receipt_globals, self.form_attrs = set(), set(), set(), set()
 
     def _in_code(self) -> bool: return any(n["tag"] in {"pre", "code", "script", "style", "template"} for n in self.stack)
+    def _in_xray(self, cls: set[str]) -> bool: return bool(cls & _XRAY_CLS) or any(bool(n["cls"] & {"va-xray-root", "va-xray-popover"}) for n in self.stack)
     def _is_hidden(self, ad: dict[str, str]) -> bool: return "hidden" in ad and ad["hidden"].lower() != "until-found"
     def _any_hidden(self) -> bool: return any(self._is_hidden(n["attrs"]) or n["tag"] == "template" for n in self.stack)
     def _top(self, key: str) -> Any: return next((n[key] for n in reversed(self.stack) if key in n), None)
@@ -146,35 +148,37 @@ class _WiringDOMParser(HTMLParser):
         if t not in _VOID: self.stack.append(node)
 
     def _start_el(self, t: str, line: int, ad: dict[str, str], cls: set[str], node: dict[str, Any]) -> None:
-        uid = node["uid"]
-        if t in {"button", "select", "input", "form"}: self.inline_handlers.extend((line, t, ev, ad[ev]) for ev in _EVS if ev in ad)
-        if (cls & _BARS) or ad.get("role", "").lower() == "toolbar": self.action_bars[uid] = []
-        if "data-wf11-interactive" in ad or t in _ST_TAGS or (cls & _ST_CLS):
+        uid, in_xray = node["uid"], self._in_xray(cls)
+        if t in {"button", "select", "input", "form"} and not in_xray: self.inline_handlers.extend((line, t, ev, ad[ev]) for ev in _EVS if ev in ad)
+        if not in_xray and ((cls & _BARS) or ad.get("role", "").lower() == "toolbar"): self.action_bars[uid] = []
+        if not in_xray and ("data-wf11-interactive" in ad or t in _ST_TAGS or (cls & _ST_CLS)):
             self.stateful[uid] = {"line": line, "tag": t, "explicit": "data-wf11-interactive" in ad, "controls": 0, "svgs": []}
-        if t == "form":
+        if t == "form" and not in_xray:
             sch, prod = ad.get("data-schema", "").strip(), ad.get("data-producer", "").strip()
             node["form"] = {"line": line, "schema_form": "va-schema-form" in cls, "schema": sch, "producer": prod}
             if sch: self.form_attrs.add("schema")
             if prod: self.form_attrs.add("producer")
         in_top = self._in_global_topbar()
-        if (t in {"input", "select", "button"} or ad.get("role", "").lower() in {"searchbox", "combobox"}) and in_top and not self._allowed_shell_ctrl(ad, cls):
+        if not in_xray and (t in {"input", "select", "button"} or ad.get("role", "").lower() in {"searchbox", "combobox"}) and in_top and not self._allowed_shell_ctrl(ad, cls):
             if any(_FLT_AT_RE.match(k) for k in ad) or _FLT_PH_RE.search(ad.get("placeholder", "")):
                 self.errs.append(f"[UNSCOPED_CONTROL_FILTER] {self.source}:{line}: global topbar holds unscoped filter <{t}>")
-        if (t == "select" or (t == "input" and ad.get("type", "").lower() == "range")) and not in_top and not self._allowed_shell_ctrl(ad, cls):
+        if not in_xray and (t == "select" or (t == "input" and ad.get("type", "").lower() == "range")) and not in_top and not self._allowed_shell_ctrl(ad, cls):
             for n in self.stack:
                 if n["uid"] in self.stateful: self.stateful[n["uid"]]["controls"] += 1
-        if not self._any_hidden() and not self._is_hidden(ad) and (t in {"button", "a", "input"} or ad.get("role", "").lower() == "button") and ("va-btn-primary" in cls or ad.get("data-variant", "").lower() == "primary"):
+        if not in_xray and not self._any_hidden() and not self._is_hidden(ad) and (t in {"button", "a", "input"} or ad.get("role", "").lower() == "button") and ("va-btn-primary" in cls or ad.get("data-variant", "").lower() == "primary"):
             if (pn := next((n for n in reversed(self.stack) if n.get("is_pane")), None)) is not None: pn["primary_btns"] += 1
-        if t in {"option", "button"} or "va-pill" in cls or ad.get("role", "").lower() == "button" or "data-receipt-field" in ad: node["cap"] = []
-        if (fp := ad.get("data-field-path", "").strip()):
+        if not in_xray and (t in {"option", "button"} or "va-pill" in cls or ad.get("role", "").lower() == "button" or "data-receipt-field" in ad): node["cap"] = []
+        if not in_xray and (fp := ad.get("data-field-path", "").strip()):
             fm = self._top("form"); self.field_paths.append((line, fp, fm["schema"] if fm else None, t))
-        if t == "output" and ad.get("name", "").strip(): self.output_names.add(ad["name"].strip())
-        if cls & {"qe-figure", "va-figure-card", "va-qe-card"}:
-            node["fig"] = {"line": line, "id": ad.get("id") or ad.get("data-qe-card") or "figure", "has_view": False, "has_tbl": False, "has_json": False, "has_receipt": False, "receipt": {}, "tbl_panel_rows": 0, "fallback_rows": 0, "tbody_tr": 0, "payload": None, "truncated": ad.get("data-qe-truncated") if "data-qe-truncated" in ad else None}
+        if not in_xray and t == "output" and ad.get("name", "").strip(): self.output_names.add(ad["name"].strip())
+        if not in_xray and (cls & {"qe-figure", "va-figure-card", "va-qe-card"}):
+            node["fig"] = {"line": line, "id": ad.get("id") or ad.get("data-qe-card") or "figure", "backing_ui": (ad.get("data-backing-ui") or "").strip().lower(), "backing_kind": (ad.get("data-backing-kind") or "").strip().lower(), "has_view": False, "has_actions": False, "has_json_tab": False, "has_tbl": False, "has_json": False, "has_receipt": False, "receipt": {}, "tbl_panel_rows": 0, "fallback_rows": 0, "tbody_tr": 0, "payload": None, "truncated": ad.get("data-qe-truncated") if "data-qe-truncated" in ad else None}
         if (fig := self._top("fig")) is not None:
-            if "data-qe-view" in ad: fig["has_view"] = True
+            if "data-qe-view" in ad:
+                fig["has_view"] = True
+                if (ad.get("data-qe-view") or "").strip().lower() == "json": fig["has_json_tab"] = True
             if "data-qe-truncated" in ad and fig["truncated"] is None: fig["truncated"] = ad["data-qe-truncated"]
-            for ck, fk in (("va-card-table-panel", "has_tbl"), ("va-card-json-panel", "has_json"), ("va-connection-receipt", "has_receipt")):
+            for ck, fk in (("va-card-actions", "has_actions"), ("va-card-table-panel", "has_tbl"), ("va-card-json-panel", "has_json"), ("va-connection-receipt", "has_receipt")):
                 if ck in cls: fig[fk] = True
             if t == "tr":
                 sec, in_tbl = None, False
@@ -230,30 +234,60 @@ class _WiringDOMParser(HTMLParser):
                 seen_b.add((lbl, sig))
         if node["is_pane"] and node["primary_btns"] > 1:
             self.errs.append(f"[MULTI_PRIMARY_BUTTON_PANE] {self.source}:{line}: .va-pane has {node['primary_btns']} (>1) primary buttons")
-        if t == "svg" and node.get("svg_active") and node.get("svg_shape"):
+        if t == "svg" and node.get("svg_active") and node.get("svg_shape") and not any("qe-figure" in n["cls"] and "data-wf11-interactive" not in n["attrs"] for n in self.stack):
             for n in reversed(self.stack):
                 if n["uid"] in self.stateful: self.stateful[n["uid"]]["svgs"].append((line, ad.get("id", "")))
         if "fig" in node:
-            node["fig"]["tbody_tr"] = node["fig"]["tbl_panel_rows"] if node["fig"]["has_tbl"] else node["fig"]["fallback_rows"]
-            if node["fig"]["has_view"]: self._validate_figure(node["fig"])
+            fig = node["fig"]
+            fig["tbody_tr"] = fig["tbl_panel_rows"] if fig["has_tbl"] else fig["fallback_rows"]
+            if fig["backing_ui"] in {"none", "table", "tabs", "export"} or fig["has_view"] or fig["has_receipt"] or fig["has_tbl"] or fig["has_json"] or fig["payload"] is not None:
+                self._validate_figure(fig)
         if "form" in node: self.forms.append(node["form"])
 
+    def _parse_fig_payload(self, fig: dict[str, Any], *, require_rows: bool) -> dict[str, Any] | None:
+        try: payload = json.loads(fig["payload"] or "")
+        except ValueError: payload = None
+        if not isinstance(payload, dict) or (require_rows and not isinstance(payload.get("rows"), list)):
+            msg = "missing/invalid .qe-export-payload rows" if require_rows else "invalid .qe-export-payload JSON"
+            self.errs.append(f"[PLOT_TABLE_JSON_MISMATCH] {self.source}:{fig['line']}: card '{fig['id']}' {msg}"); return None
+        self._collect_payload_keys(payload)
+        return payload
+
     def _validate_figure(self, fig: dict[str, Any]) -> None:
-        fid, ln = fig["id"], fig["line"]
+        fid, ln, bui = fig["id"], fig["line"], fig["backing_ui"]
+        raw_t = str(fig["truncated"]).strip() if fig["truncated"] is not None else None
+        cap = int(raw_t) if (raw_t and raw_t.isdigit()) else None
+        if bui in {"none", "export"} or (bui == "" and not any((fig["has_view"], fig["has_actions"], fig["has_receipt"], fig["has_tbl"], fig["has_json"]))):
+            if (bui == "none" and any((fig["has_view"], fig["has_actions"], fig["has_tbl"], fig["has_json"], fig["has_receipt"]))) or (bui == "export" and any((fig["has_view"], fig["has_tbl"], fig["has_json"], fig["has_receipt"]))):
+                self.errs.append(f"[ANTI_RETROFIT_CHROME_LEAK] {self.source}:{ln}: card '{fid}' has backing-ui='{bui}' with unexpected tab/action/table/json/receipt chrome")
+            if fig["payload"] is None or (payload := self._parse_fig_payload(fig, require_rows=False)) is None: return
+            sc = (payload.get("receipt") or {}).get("sample_count") if isinstance(payload.get("receipt"), dict) else None
+            if isinstance(payload.get("rows"), list) and not isinstance(sc, bool) and isinstance(sc, (int, float)) and sc >= 0 and raw_t is None and int(sc) != len(payload["rows"]):
+                self.errs.append(f"[PLOT_TABLE_JSON_MISMATCH] {self.source}:{ln}: card '{fid}' rows={len(payload['rows'])}, sample_count={int(sc)}")
+            return
+        if bui == "table":
+            if fig["has_json"] or fig["has_json_tab"] or fig["has_receipt"]:
+                self.errs.append(f"[ANTI_RETROFIT_CHROME_LEAK] {self.source}:{ln}: card '{fid}' has backing-ui='table' with json/receipt chrome")
+            if fig["payload"] is None or (payload := self._parse_fig_payload(fig, require_rows=True)) is None: return
+            rows_n = len(payload["rows"])
+            sc = (payload.get("receipt") or {}).get("sample_count") if isinstance(payload.get("receipt"), dict) else None
+            sc_has = not isinstance(sc, bool) and isinstance(sc, (int, float)) and sc >= 0
+            if rows_n > 0 and not fig["has_tbl"]:
+                self.errs.append(f"[PLOT_TABLE_JSON_MISMATCH] {self.source}:{ln}: card '{fid}' backing-ui='table' missing .va-card-table-panel for {rows_n} rows")
+            tbl_ok = (not fig["has_tbl"]) or (fig["tbody_tr"] == rows_n if raw_t is None else (fig["tbody_tr"] == min(rows_n, cap) if cap is not None else 0 <= fig["tbody_tr"] <= rows_n))
+            sc_ok = (not sc_has) or int(sc) == rows_n or (raw_t is not None and (rows_n == min(int(sc), cap) if cap is not None else 0 < rows_n <= int(sc)))
+            if not (tbl_ok and sc_ok):
+                self.errs.append(f"[PLOT_TABLE_JSON_MISMATCH] {self.source}:{ln}: card '{fid}' rows={rows_n}, sample_count={int(sc) if sc_has else 'none'}, tbody_tr={fig['tbody_tr']}")
+            return
         missing_r = [f for f in _REC_FIELDS if not fig["receipt"].get(f)]
         if not (fig["has_tbl"] and fig["has_json"] and fig["has_receipt"]) or missing_r:
             self.errs.append(f"[INCOMPLETE_CONNECTION_RECEIPT] {self.source}:{ln}: card '{fid}' missing 3-stop table/json/receipt or fields ({', '.join(missing_r) or 'panel'})")
-        try: payload = json.loads(fig["payload"] or "")
-        except ValueError: payload = None
-        if not isinstance(payload, dict) or not isinstance(payload.get("rows"), list):
-            self.errs.append(f"[PLOT_TABLE_JSON_MISMATCH] {self.source}:{ln}: card '{fid}' missing/invalid .qe-export-payload rows"); return
-        self._collect_payload_keys(payload); rows_n = len(payload["rows"])
+        if (payload := self._parse_fig_payload(fig, require_rows=True)) is None: return
+        rows_n = len(payload["rows"])
         sc = (payload.get("receipt") or {}).get("sample_count") if isinstance(payload.get("receipt"), dict) else None
         if isinstance(sc, bool) or not isinstance(sc, (int, float)) or sc < 0:
             self.errs.append(f"[PLOT_TABLE_JSON_MISMATCH] {self.source}:{ln}: card '{fid}' receipt.sample_count missing"); return
         sci, tbl_ok = int(sc), not (fig["has_tbl"] or fig["tbody_tr"] > 0) or fig["tbody_tr"] == rows_n
-        raw_t = str(fig["truncated"]).strip() if fig["truncated"] is not None else None
-        cap = int(raw_t) if (raw_t and raw_t.isdigit()) else None
         sc_ok = sci == rows_n or (raw_t is not None and (rows_n == min(sci, cap) if cap is not None else 0 < rows_n <= sci))
         if not (sc_ok and tbl_ok):
             self.errs.append(f"[PLOT_TABLE_JSON_MISMATCH] {self.source}:{ln}: card '{fid}' rows={rows_n}, sample_count={sci}, tbody_tr={fig['tbody_tr']}")
@@ -373,7 +407,8 @@ def audit_wiring_html(html_text: str, source: str, *, base_dir: Path | None = No
     parser = _WiringDOMParser(source, allow_showcase_chrome=allow_showcase_chrome); parser.feed(html_text); parser.close()
     defined_fns, app_js, seen_js = set(), [], set()
     for ln, body in parser.inline_js:
-        defined_fns.update(_audit_js_wiring(body, f"{source}:{ln} <script>", parser.errs, base_line=ln)); app_js.append(body)
+        defined_fns.update(_audit_js_wiring(body, f"{source}:{ln} <script>", parser.errs, base_line=ln))
+        if not any(m in body for m in ("/* Quiet Evidence Bundle", "window.QuietCardExport =", "Developer Backing Inspector (X-Ray)")): app_js.append(body)
     for src in parser.linked_js:
         js_p, _pfx, missing = resolve_asset_detail(src, base_dir=base_dir, web_root=web_root, mount_prefixes=mount_prefixes)
         if missing or js_p is None or js_p in seen_js: continue

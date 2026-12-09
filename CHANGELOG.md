@@ -2,6 +2,16 @@
 
 All notable changes to **Quiet UI Skills** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [9.9.1] - 2026-12-08
+
+### Added
+- **Zero-Chrome End-User Default (`backing_ui="none"` / `--backing-ui none|table|tabs`)**: Updated `compile_evidence.py` and `wrap_takeaway_card` to default to `backing_ui="none"` (clean end-user visual plus headless `data-producer`, `data-schema`, `data-backing-kind`, and `qe-export-payload`), with optional `--backing-ui table` for clean end-user table toggles (without raw JSON or visible receipts) and `--backing-ui tabs` reserved for reference Studio, Component Library, and explicit developer portals.
+- **Format-Agnostic Opt-In Dev X-Ray (`?quiet_inspect=1` / `Alt+Shift+I` / Studio `X-Ray`)**: Added dormant (`0px` normal layout shift) developer inspection via `window.QuietInspect.register(el, spec)` supporting 5 native backing formats (`dto`, `table`, `markdown`, `form`, `solver`), rendering the 4-fact Connection Receipt in an on-demand popover with one-click `Copy Backing`.
+
+### Changed
+- **Hard Anti-Retrofit Guardrail**: Codified across skill routers, foundation guides, `AGENTS.md`, `llms.txt`, `README.md`, and `docs/WORKFLOWS.md` that AI coding agents applying or upgrading Quiet UI MUST NEVER remodel existing or end-user views into `Plot | Table | JSON` cards or inject visible `.va-connection-receipt` banners unless explicitly requested (`--backing-ui tabs` / `backing_ui="tabs"`).
+- **Behavioral-Only WF-11 Audit Decoupling**: Scoped `audit_wiring_contract.py` and `audit_quiet_html.py --wiring` to validate real handler/schema wiring, headless `qe-export-payload`, and causal responsiveness with zero errors or warnings on clean `backing_ui="none"` screens; 3-stop DOM panel checks apply only when `data-backing-ui="tabs"` is explicitly enabled.
+
 ## [9.9.0] - 2026-12-07
 
 ### Added

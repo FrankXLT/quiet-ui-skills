@@ -54,18 +54,24 @@ class TestOawShellAndSearchStatic(unittest.TestCase):
 
     def test_search_index_manifests_schema_and_hygiene(self) -> None:
         targets = (
-            (REPO_ROOT / "docs" / "search-index.json", SITE_BASE),
-            (REPO_ROOT / "customizations" / "project-site-starter" / "site" / "search-index.json", None),
+            (REPO_ROOT / "docs" / "search-index.json", SITE_BASE, REPO_ROOT / "src" / "chrome" / "quiet-ui-site.json"),
+            (
+                REPO_ROOT / "customizations" / "project-site-starter" / "site" / "search-index.json",
+                None,
+                REPO_ROOT / "customizations" / "project-site-starter" / "oaw-site.json",
+            ),
         )
-        for path, required_prefix in targets:
+        for path, required_prefix, cfg_path in targets:
             raw = path.read_text(encoding="utf-8")
             errs: list[str] = []
             audit_json_text(raw, str(path), errs)
             self.assertEqual(errs, [], f"{path} failed audit_json_text: {errs}")
 
             data = json.loads(raw)
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            expected_updated = (cfg.get("project") or {}).get("updated_at") or cfg.get("updated_at")
             self.assertEqual(data.get("version"), "1.5.0", str(path))
-            self.assertEqual(data.get("updated_at"), "2026-11-27", str(path))
+            self.assertEqual(data.get("updated_at"), expected_updated, str(path))
             self.assertRegex(str(data.get("updated_at")), r"^\d{4}-\d{2}-\d{2}$")
             self.assertEqual(data.get("pillar"), "projects", str(path))
 

@@ -2293,11 +2293,7 @@
       try {
         ta.value = text;
         ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.top = '0';
-        ta.style.left = '0';
-        ta.style.opacity = '0';
-        ta.style.pointerEvents = 'none';
+        ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
         document.body.appendChild(ta);
         ta.focus({ preventScroll: true });
         ta.select();
@@ -2332,39 +2328,25 @@
     status.classList.add('is-visible');
     status.classList.toggle('is-error', !!isErr);
     clearTimeout(status._qeTimer);
-    status._qeTimer = setTimeout(() => {
-      status.classList.remove('is-visible', 'is-error');
-      status.textContent = '';
-    }, 2800);
+    status._qeTimer = setTimeout(() => { status.classList.remove('is-visible', 'is-error'); status.textContent = ''; }, 2800);
   }
 
   let syncScheduled = false;
   const _cueObserver = typeof ResizeObserver === 'function'
-    ? new ResizeObserver((entries) => {
-        entries.forEach((entry) => {
-          const el = entry.target;
-          el.classList.toggle('has-overflow', el.scrollWidth > el.clientWidth + 2);
-        });
-      })
+    ? new ResizeObserver((entries) => entries.forEach((e) => e.target.classList.toggle('has-overflow', e.target.scrollWidth > e.target.clientWidth + 2)))
     : null;
 
   function syncScrollCues() {
     syncScheduled = false;
     document.querySelectorAll('.va-diverging-scroll').forEach((el) => {
-      if (_cueObserver && !el._qeObserved) {
-        el._qeObserved = true;
-        _cueObserver.observe(el);
-      }
+      if (_cueObserver && !el._qeObserved) { el._qeObserved = true; _cueObserver.observe(el); }
       el.classList.toggle('has-overflow', el.scrollWidth > el.clientWidth + 2);
     });
   }
 
-  function scheduleSyncScrollCues() {
-    if (syncScheduled) return;
-    syncScheduled = true;
-    safeRaf(syncScrollCues);
-  }
   const safeRaf = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 0));
+  const notifyInspect = (el) => { if (el && window.QuietInspect && typeof window.QuietInspect.notify === 'function') window.QuietInspect.notify(el); };
+  function scheduleSyncScrollCues() { if (!syncScheduled) { syncScheduled = true; safeRaf(syncScrollCues); } }
   const normalizeMode = (m) => (m === 'table' || m === 'json' ? m : 'plot');
   function buildJsonSlice(p) {
     const o = p && typeof p === 'object' ? p : {};
@@ -2515,12 +2497,14 @@
     card.querySelectorAll('[data-receipt-field="wired_inputs"]').forEach((el) => { el.textContent = scopeStr; });
     const payloadEl = card.querySelector('script.qe-export-payload');
     const payload = readPayload(card);
-    if (!payload || !payloadEl) return;
-    const prevRec = payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : {};
-    payload.receipt = Object.assign({}, prevRec, { wired_inputs: [scopeStr], active_scope: scopeStr });
-    payloadEl.textContent = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
-    const jsonText = JSON.stringify(buildJsonSlice(payload), null, 2);
-    card.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+    if (payload && payloadEl) {
+      const prevRec = payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : {};
+      payload.receipt = Object.assign({}, prevRec, { wired_inputs: [scopeStr], active_scope: scopeStr });
+      payloadEl.textContent = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+      const jsonText = JSON.stringify(buildJsonSlice(payload), null, 2);
+      card.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+    }
+    notifyInspect(card);
   }
 
   function activateHexTile(tile) {
@@ -2563,9 +2547,8 @@
       span.textContent = d.lead_clause || '';
       lead.replaceChildren(span, document.createTextNode(' ' + (d.lead_rest || '')));
     }
-    const callouts = root.querySelectorAll('[data-v22-callout]');
     const stats = Array.isArray(d.callouts) ? d.callouts : [];
-    callouts.forEach((box, idx) => {
+    root.querySelectorAll('[data-v22-callout]').forEach((box, idx) => {
       const s = stats[idx];
       if (!s) return;
       const numEl = box.querySelector('.va-callout-num');
@@ -2575,6 +2558,16 @@
     });
     const card = root.querySelector('[data-qe-card="v22-reading-hex-map"], .va-figure-card, .qe-figure, .va-qe-card') || root.closest('.va-figure-card, .qe-figure, .va-qe-card');
     syncEditorialScopeReceipt(card, `scope=${scope}`);
+    const formProd = root.querySelector('.va-schema-form[data-producer]')?.getAttribute('data-producer') || '';
+    const essays = new Set(root.querySelectorAll('#v22-reading-essay, #v22-mobility-essay, [data-backing-kind="markdown"]'));
+    if (root.parentElement) root.parentElement.querySelectorAll('#v22-reading-essay, #v22-mobility-essay, [data-backing-kind="markdown"]').forEach((el) => essays.add(el));
+    const pMd = root.closest('[data-backing-kind="markdown"]');
+    if (pMd) essays.add(pMd);
+    essays.forEach((el) => {
+      const cur = (el.dataset.producer || formProd || `/api/v9/civic/${el.id || 'brief'}`).replace(/([?&])scope=[^&]*/g, '').replace(/[?&]$/, '');
+      el.dataset.producer = d.producer || `${cur}${cur.includes('?') ? '&' : '?'}scope=${scope}`;
+      notifyInspect(el);
+    });
     if (d.focus_state) {
       const tile = Array.from(root.querySelectorAll('.va-hex-tile')).find((el) => el.getAttribute('data-state') === d.focus_state);
       if (tile) activateHexTile(tile);
@@ -2585,17 +2578,10 @@
       if (ro) {
         const msg = d.focus_summary || '';
         const idx = msg.indexOf(' · Select ');
-        if (idx >= 0) {
-          const sp = document.createElement('span');
-          sp.className = 'va-hex-prompt';
-          sp.textContent = msg.slice(idx);
-          ro.replaceChildren(document.createTextNode(msg.slice(0, idx)), sp);
-        } else {
-          const sp = document.createElement('span');
-          sp.className = 'va-hex-prompt';
-          sp.textContent = msg || 'Select any state hex tile to inspect exact rate and bin.';
-          ro.replaceChildren(sp);
-        }
+        const sp = document.createElement('span');
+        sp.className = 'va-hex-prompt';
+        if (idx >= 0) { sp.textContent = msg.slice(idx); ro.replaceChildren(document.createTextNode(msg.slice(0, idx)), sp); }
+        else { sp.textContent = msg || 'Select any state hex tile to inspect exact rate and bin.'; ro.replaceChildren(sp); }
       }
     }
   }
@@ -2676,15 +2662,26 @@
     const wiredInputs = Array.isArray(wiredRaw) ? wiredRaw.map(String) : (wiredRaw ? [String(wiredRaw)] : ['static spec']);
     const rawCount = nRec.sample_count !== undefined && nRec.sample_count !== null ? Number(nRec.sample_count) : rows.length;
     const count = Number.isFinite(rawCount) ? rawCount : rows.length;
+    const backingKind = String(nRec.backing_kind ?? next.backing_kind ?? pRec.backing_kind ?? cardEl.dataset?.backingKind ?? '').trim();
     const receipt = {
-      producer: String(nRec.producer ?? pRec.producer ?? 'compile_evidence.py'),
-      schema: String(nRec.schema ?? pRec.schema ?? '$schema'),
+      producer: String(nRec.producer ?? next.producer ?? pRec.producer ?? cardEl.dataset?.producer ?? 'compile_evidence.py'),
+      schema: String(nRec.schema ?? next.schema ?? pRec.schema ?? cardEl.dataset?.schema ?? '$schema'),
       wired_inputs: wiredInputs,
       freshness: String(nRec.freshness ?? pRec.freshness ?? 'Build snapshot'),
       sample_count: count,
     };
+    if (backingKind) receipt.backing_kind = backingKind;
+    if (cardEl.dataset) {
+      if (nRec.producer !== undefined || next.producer !== undefined) cardEl.dataset.producer = receipt.producer;
+      if (nRec.schema !== undefined || next.schema !== undefined) cardEl.dataset.schema = receipt.schema;
+      if (nRec.backing_kind !== undefined || next.backing_kind !== undefined) cardEl.dataset.backingKind = backingKind;
+    }
     const { tsv, markdown } = buildExportStrings(title, subtitle, note, source, headers, rows);
     const merged = { title, subtitle, note, source, tsv, markdown, headers, rows, series, receipt };
+    const solver = next.solver !== undefined ? next.solver : prev.solver;
+    const markdownDoc = next.markdown_doc !== undefined ? next.markdown_doc : prev.markdown_doc;
+    if (solver && typeof solver === 'object') merged.solver = solver;
+    if (typeof markdownDoc === 'string') merged.markdown_doc = markdownDoc;
     let payloadEl = cardEl.querySelector('script.qe-export-payload');
     if (!payloadEl) {
       payloadEl = Object.assign(document.createElement('script'), { type: 'application/json', className: 'qe-export-payload' });
@@ -2694,9 +2691,14 @@
     rebuildCardTable(cardEl, headers, rows, title);
     cardEl.querySelectorAll('[data-qe-row-count]').forEach((el) => { el.textContent = `N = ${count} rows`; });
     const fields = { producer: receipt.producer, schema: receipt.schema, wired_inputs: wiredInputs.join(', '), freshness_count: `${receipt.freshness} · N = ${count}` };
-    Object.keys(fields).forEach((k) => cardEl.querySelectorAll(`[data-receipt-field="${k}"]`).forEach((el) => { el.textContent = fields[k]; }));
-    const jsonText = JSON.stringify(buildJsonSlice(merged), null, 2);
-    cardEl.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+    if (cardEl.querySelector('.va-connection-receipt, [data-qe-receipt], [data-receipt-field]')) {
+      Object.keys(fields).forEach((k) => cardEl.querySelectorAll(`[data-receipt-field="${k}"]`).forEach((el) => { el.textContent = fields[k]; }));
+    }
+    const jsonEls = cardEl.querySelectorAll('[data-qe-json-code]');
+    if (jsonEls.length) {
+      const jsonText = JSON.stringify(buildJsonSlice(merged), null, 2);
+      jsonEls.forEach((el) => { el.textContent = jsonText; });
+    }
     const warmupMin = typeof next.warmup_min === 'number' && next.warmup_min >= 0 ? next.warmup_min : 10;
     const stateMsg = count === 0 ? 'No matching records (N = 0)' : (count < warmupMin ? `Warming up — ${count} samples collected` : '');
     cardEl.querySelectorAll('.va-receipt-state, [data-qe-state-msg]').forEach((el) => {
@@ -2706,6 +2708,7 @@
       el.classList.toggle('is-warmup', count > 0 && count < warmupMin);
     });
     scheduleSyncScrollCues();
+    notifyInspect(cardEl);
     return merged;
   }
 
@@ -2719,6 +2722,301 @@
     new MutationObserver(scheduleSyncScrollCues).observe(obsRoot, { childList: true, subtree: true });
   }
 })();
+
+
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Developer Backing Inspector (X-Ray) — Zero-Dep Dormant Overlay */
+(function (window, document) {
+  'use strict';
+  if (typeof window === 'undefined' || typeof document === 'undefined' || window.QuietInspect) return;
+
+  const TARGET_SEL = '.va-figure-card, .qe-figure, .va-qe-card, .va-schema-form, [data-backing-kind]';
+  const KIND_LABELS = { dto: 'DTO', table: 'Table Rows', markdown: 'Markdown', form: 'Form Fields', solver: 'Solver Map' };
+  const registry = new WeakMap();
+  let active = false, selectedEl = null, lastReport = null, rootEl = null, popEl = null, uiRefs = null, statusTimer = 0, priorFocus = null;
+
+  function safeAttr(el, k) { return el && typeof el.getAttribute === 'function' ? el.getAttribute(k) : null; }
+  function isLocalLoc(loc) {
+    const p = String((loc && loc.protocol) || '').toLowerCase(), h = String((loc && loc.hostname) || '').toLowerCase();
+    return Boolean(loc) && (p === 'file:' || h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]' || h.endsWith('.local') || h.endsWith('.lan'));
+  }
+  function canUseHotkey() {
+    if (isLocalLoc(window.location) || (document.documentElement && document.documentElement.hasAttribute('data-quiet-inspect-enabled'))) return true;
+    try {
+      if (window.parent && window.parent !== window) {
+        const pd = window.parent.document;
+        return Boolean(pd && pd.documentElement && pd.documentElement.hasAttribute('data-quiet-inspect-enabled')) || isLocalLoc(window.parent.location);
+      }
+    } catch (_e) { return false; }
+    return false;
+  }
+  function getParentOriginInfo() {
+    try {
+      if (!window.parent || window.parent === window) return null;
+      const pLoc = window.parent.location, po = String((pLoc && pLoc.origin) || ''), isFile = String((pLoc && pLoc.protocol) || '').toLowerCase() === 'file:';
+      return { target: isFile ? '*' : (po && po !== 'null' ? po : ''), origin: po, isFile: isFile };
+    } catch (_e) { return null; }
+  }
+  function shouldAutoActivate() {
+    try { if (window.location && new URLSearchParams(window.location.search || '').get('quiet_inspect') === '1') return true; } catch (_e) {}
+    return safeAttr(document.documentElement, 'data-quiet-inspect') === '1' || safeAttr(document.body, 'data-quiet-inspect') === '1';
+  }
+  function mk(tag, cls, text) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+  function setAttrs(el, map) { Object.keys(map).forEach(function (k) { el.setAttribute(k, map[k]); }); return el; }
+  function writeClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') return navigator.clipboard.writeText(text).catch(function () { return writeClipboardFallback(text); });
+    return writeClipboardFallback(text);
+  }
+  function writeClipboardFallback(text) {
+    return new Promise(function (resolve, reject) {
+      const prev = document.activeElement, ta = mk('textarea');
+      try {
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+        document.body.appendChild(ta); ta.focus({ preventScroll: true }); ta.select();
+        if (document.execCommand('copy')) resolve(); else reject(new Error('copy rejected'));
+      } catch (err) { reject(err); } finally { ta.remove(); if (prev && prev.focus) prev.focus({ preventScroll: true }); }
+    });
+  }
+  function readPayload(el) { const s = el.querySelector('script.qe-export-payload'); if (!s) return null; try { return JSON.parse(s.textContent || '{}'); } catch (_e) { return null; } }
+  function readReceiptDom(el) {
+    const map = {};
+    el.querySelectorAll('.va-connection-receipt [data-receipt-field]').forEach(function (dd) { map[dd.getAttribute('data-receipt-field')] = (dd.textContent || '').trim(); });
+    return map;
+  }
+  function readTableDom(el) {
+    const tbl = el.querySelector('table');
+    if (!tbl) return { headers: [], rows: [] };
+    return {
+      headers: Array.from(tbl.querySelectorAll('thead th')).map(function (th) { return (th.textContent || '').trim(); }),
+      rows: Array.from(tbl.querySelectorAll('tbody tr')).filter(function (tr) { return !tr.hidden && !tr.closest('[hidden]'); })
+        .map(function (tr) { return Array.from(tr.cells).map(function (td) { return (td.textContent || '').trim(); }); }),
+    };
+  }
+  function readFormState(formEl) {
+    const inputs = {}, outputs = {};
+    if (!formEl) return { inputs: inputs, outputs: outputs };
+    const inNodes = formEl.querySelectorAll('input[data-field-path], select[data-field-path], textarea[data-field-path]');
+    (inNodes.length ? inNodes : formEl.querySelectorAll('input, select, textarea')).forEach(function (c) {
+      const t = (c.type || '').toLowerCase(), key = c.getAttribute('data-field-path') || c.name || c.id;
+      if (!key || t === 'hidden' || t === 'submit' || t === 'button' || t === 'reset') return;
+      inputs[key] = { value: (t === 'checkbox' || t === 'radio') ? Boolean(c.checked) : c.value, validity: typeof c.checkValidity === 'function' ? (c.validity.valid ? 'valid' : (c.validationMessage || 'invalid')) : 'ok' };
+    });
+    const outNodes = formEl.querySelectorAll('output[data-field-path], [data-field-path]:not(input):not(select):not(textarea)');
+    (outNodes.length ? outNodes : formEl.querySelectorAll('output[name], output[id]')).forEach(function (o) {
+      const key = o.getAttribute('data-field-path') || o.getAttribute('name') || o.id;
+      if (key) outputs[key] = ('value' in o && o.value !== '' ? String(o.value) : (o.textContent || '').trim());
+    });
+    return { inputs: inputs, outputs: outputs };
+  }
+  function extractMarkdownBody(el) {
+    const seen = new Set(), lines = [];
+    el.querySelectorAll('.va-prose h1, .va-prose h2, .va-prose h3, .va-prose p, .va-prose li, [data-v22-finding], h2, h3, p').forEach(function (n) {
+      if (seen.has(n)) return;
+      seen.add(n);
+      const txt = (n.textContent || '').replace(/\s+/g, ' ').trim(), tag = n.tagName.toLowerCase();
+      if (txt) lines.push(tag === 'h1' ? '# ' + txt : (tag === 'h2' ? '## ' + txt : (tag === 'h3' ? '### ' + txt : (tag === 'li' ? '- ' + txt : txt))));
+    });
+    return lines.join('\n\n') || (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 800);
+  }
+  function formatTableText(headers, rows) {
+    if (!headers.length && !rows.length) return '(empty table — 0 rows)';
+    const cols = Math.max(headers.length, rows[0] ? rows[0].length : 0), preview = rows.slice(0, 12), widths = new Array(cols).fill(3);
+    const clip = function (s) { const t = String(s == null ? '' : s); return t.length > 28 ? t.slice(0, 27) + '…' : t; };
+    [headers].concat(preview).forEach(function (r) { for (let i = 0; i < cols; i++) widths[i] = Math.min(28, Math.max(widths[i], clip(r[i] || '').length)); });
+    const fmt = function (r) { return widths.map(function (w, i) { return clip(r[i] || '').padEnd(w, ' '); }).join(' | '); };
+    const out = headers.length ? [fmt(headers), widths.map(function (w) { return '-'.repeat(w); }).join('-|-')] : [];
+    preview.forEach(function (r) { out.push(fmt(r)); });
+    if (rows.length > 12) out.push('... (+' + (rows.length - 12) + ' more rows)');
+    out.push('Total rows: ' + rows.length);
+    return out.join('\n');
+  }
+  const FORMATTERS = {
+    markdown: function (ctx) { return '---\nproducer: ' + ctx.producer + '\nschema: ' + ctx.schema + '\nscope: ' + ctx.wiredInputs + '\n---\n\n' + (ctx.reg.markdown || (ctx.payload && (ctx.payload.markdown_doc || ctx.payload.markdown)) || extractMarkdownBody(ctx.el)); },
+    form: function (ctx) { return JSON.stringify({ producer: ctx.producer, schema: ctx.schema, inputs: ctx.formData.inputs, outputs: ctx.formData.outputs }, null, 2); },
+    solver: function (ctx) { return JSON.stringify({ kind: 'solver', producer: ctx.producer, schema: ctx.schema, inputs: ctx.reg.inputs || ctx.formData.inputs, parameters: ctx.reg.parameters || ctx.wiredList, formula: ctx.reg.formula || (ctx.payload && ctx.payload.formula) || '', outputs: ctx.reg.outputs || ctx.formData.outputs, form_state: ctx.formData }, null, 2); },
+    table: function (ctx) { return formatTableText(ctx.headers, ctx.rows); },
+    dto: function (ctx) {
+      const dto = Object.assign({ title: ctx.title, producer: ctx.producer, schema: ctx.schema, wired_inputs: ctx.wiredList, freshness: ctx.fresh, sample_count: ctx.count }, ctx.reg.dto || {});
+      if (ctx.headers.length) dto.headers = ctx.headers;
+      if (ctx.rows.length) dto.rows = ctx.rows.slice(0, 15);
+      if (ctx.payload && Array.isArray(ctx.payload.series) && ctx.payload.series.length) dto.series = ctx.payload.series;
+      return JSON.stringify(dto, null, 2);
+    },
+  };
+  function extractBacking(el) {
+    const reg = registry.get(el) || {}, ds = el.dataset || {}, payload = readPayload(el), recDom = readReceiptDom(el);
+    const rawKind = reg.kind || ds.backingKind || (payload && payload.receipt && payload.receipt.backing_kind) || (el.matches('.va-schema-form') ? 'form' : (ds.qeModality === 'table' ? 'table' : 'dto'));
+    const kind = KIND_LABELS[rawKind] ? rawKind : 'dto', rec = (payload && payload.receipt) || {};
+    const formHost = el.matches('.va-schema-form') ? el : (el.querySelector('.va-schema-form') || el.closest('.va-schema-form'));
+    const formData = readFormState(formHost), domTbl = readTableDom(el);
+    const headers = reg.headers || (payload && Array.isArray(payload.headers) && payload.headers.length ? payload.headers : domTbl.headers);
+    const rows = reg.rows || (payload && Array.isArray(payload.rows) && payload.rows.length ? payload.rows : domTbl.rows);
+    const pHost = el.closest('[data-producer]'), sHost = el.closest('[data-schema]');
+    const producer = String(reg.producer || ds.producer || rec.producer || recDom.producer || (pHost && pHost.dataset.producer) || 'inline-dom');
+    const schema = String(reg.schema || ds.schema || rec.schema || recDom.schema || (sHost && sHost.dataset.schema) || 'urn:quiet-ui:schema:v9:inline');
+    const wiredRaw = reg.wiredInputs || reg.wired_inputs || rec.wired_inputs || recDom.wired_inputs;
+    const wiredList = Array.isArray(wiredRaw) ? wiredRaw.map(String) : (wiredRaw ? [String(wiredRaw)] : Object.keys(formData.inputs));
+    const wiredInputs = wiredList.length ? wiredList.join(', ') : 'static spec';
+    const fbCnt = rows.length || (Object.keys(formData.inputs).length + Object.keys(formData.outputs).length);
+    const rCnt = reg.sample_count != null && reg.sample_count !== '' ? Number(reg.sample_count) : NaN, cCnt = rec.sample_count != null && rec.sample_count !== '' ? Number(rec.sample_count) : NaN;
+    const count = Number.isFinite(rCnt) ? rCnt : (Number.isFinite(cCnt) ? cCnt : fbCnt), fresh = String(reg.freshness || rec.freshness || recDom.freshness_count || 'live DOM');
+    const titleEl = el.querySelector('h1, h2, h3, .qe-fig-title, .w2-card-title, caption');
+    const title = String(reg.title || ds.title || (payload && payload.title) || (titleEl && titleEl.textContent.trim()) || el.getAttribute('aria-label') || el.id || ds.qeCard || 'Inspected Target');
+    const codeText = FORMATTERS[kind]({ el: el, reg: reg, payload: payload, formData: formData, headers: headers, rows: rows, producer: producer, schema: schema, wiredList: wiredList, wiredInputs: wiredInputs, fresh: fresh, count: count, title: title });
+    return { kind: kind, badge: KIND_LABELS[kind], title: title, producer: producer, schema: schema, schemaAndKind: schema + ' · ' + kind, wiredInputs: wiredInputs, freshnessAndCount: /N\s*=/.test(fresh) ? fresh : (fresh + ' · N = ' + count), codeText: codeText };
+  }
+  function flashCopyStatus(statusEl, msg, warn) {
+    if (warn) statusEl.setAttribute('data-state', 'warn'); else statusEl.removeAttribute('data-state');
+    statusEl.textContent = msg;
+    statusTimer = window.setTimeout(function () { statusEl.removeAttribute('data-state'); statusEl.textContent = '\u00A0'; }, 1800);
+  }
+  function ensureOverlay() {
+    if (rootEl && popEl) return;
+    rootEl = mk('div', 'va-xray-root');
+    const pill = setAttrs(mk('button', 'va-xray-pill'), { type: 'button', 'aria-pressed': 'true' }), dot = setAttrs(mk('span', 'va-xray-dot'), { 'aria-hidden': 'true' });
+    pill.append(dot, document.createTextNode('Dev X-Ray · Click card (Esc)'));
+    pill.addEventListener('click', function () { setActive(false, false); });
+    rootEl.appendChild(pill);
+    popEl = setAttrs(mk('aside', 'va-xray-popover'), { popover: 'manual', role: 'dialog', 'aria-label': 'Developer Backing Inspector' });
+    const hdr = mk('div', 'va-xray-hdr'), hdrMain = mk('div', 'va-xray-hdr-main'), badge = mk('span', 'va-xray-badge'), tWrap = mk('div', 'va-xray-title-wrap'), titleEl = mk('strong', 'va-xray-title');
+    tWrap.append(mk('span', 'va-xray-kicker', 'Developer Backing Inspector'), titleEl); hdrMain.append(badge, tWrap);
+    const closeBtn = setAttrs(mk('button', 'va-xray-close', '×'), { type: 'button', 'aria-label': 'Close Developer Backing Inspector' });
+    closeBtn.addEventListener('click', closePopover); hdr.append(hdrMain, closeBtn);
+    const dl = mk('dl', 'va-xray-receipt'), ddMap = {};
+    [['producer', 'Producer'], ['schemaAndKind', 'Schema & Kind'], ['wiredInputs', 'Wired Inputs'], ['freshnessAndCount', 'Freshness & Count']].forEach(function (pair) {
+      const box = mk('div'), dd = mk('dd', '', '—'); ddMap[pair[0]] = dd; box.append(mk('dt', '', pair[1]), dd); dl.appendChild(box);
+    });
+    const pre = setAttrs(mk('pre', 'va-xray-code'), { tabindex: '0', role: 'region', 'aria-label': 'Backing source preview' }), code = mk('code');
+    pre.appendChild(code);
+    const foot = mk('div', 'va-xray-foot'), copyBtn = setAttrs(mk('button', 'va-xray-copy', 'Copy Backing'), { type: 'button' }), status = setAttrs(mk('span', 'va-xray-status', '\u00A0'), { role: 'status', 'aria-live': 'polite' });
+    copyBtn.addEventListener('click', function () { if (!lastReport) return; clearTimeout(statusTimer); writeClipboard(lastReport.codeText).then(function () { flashCopyStatus(status, 'Copied!', false); }, function () { flashCopyStatus(status, 'Copy failed', true); }); });
+    foot.append(copyBtn, status); popEl.append(hdr, dl, pre, foot); document.body.append(rootEl, popEl);
+    uiRefs = { badge: badge, title: titleEl, ddMap: ddMap, code: code, status: status, closeBtn: closeBtn };
+  }
+  function syncTabTargets(on) {
+    if (!document || typeof document.querySelectorAll !== 'function') return;
+    if (on) document.querySelectorAll(TARGET_SEL).forEach(function (el) { if (!el.hasAttribute('tabindex')) setAttrs(el, { tabindex: '0', 'data-xray-tab': '1' }); });
+    else document.querySelectorAll('[data-xray-tab="1"]').forEach(function (el) { el.removeAttribute('data-xray-tab'); el.removeAttribute('tabindex'); });
+  }
+  function isPopoverOpen() { return Boolean(popEl && (popEl.getAttribute('data-open') === 'true' || (popEl.matches && popEl.matches(':popover-open')))); }
+  function positionPopover(el, ev) {
+    if (!popEl || window.innerWidth <= 520) return;
+    const r = el.getBoundingClientRect(), pr = popEl.getBoundingClientRect(), pw = pr.width || Math.min(440, window.innerWidth - 24), ph = pr.height || Math.min(360, window.innerHeight - 24);
+    const hasPtr = ev && typeof ev.clientX === 'number' && (ev.clientX > 0 || ev.clientY > 0);
+    const rawX = hasPtr ? ev.clientX + 12 : r.left, rawY = hasPtr ? ev.clientY + 12 : ((r.bottom + 8 + ph <= window.innerHeight - 12) ? (r.bottom + 8) : (r.top - ph - 8));
+    popEl.style.setProperty('--va-xray-x', Math.round(Math.max(12, Math.min(rawX, Math.max(12, window.innerWidth - pw - 12)))) + 'px');
+    popEl.style.setProperty('--va-xray-y', Math.round(Math.max(12, Math.min(rawY, Math.max(12, window.innerHeight - ph - 12)))) + 'px');
+  }
+  function renderReport(report) {
+    if (!uiRefs) return;
+    uiRefs.badge.textContent = report.badge; uiRefs.title.textContent = report.title;
+    Object.keys(uiRefs.ddMap).forEach(function (k) { uiRefs.ddMap[k].textContent = report[k]; });
+    uiRefs.code.textContent = report.codeText;
+  }
+  function closePopover() {
+    clearTimeout(statusTimer); statusTimer = 0;
+    if (selectedEl) { selectedEl.removeAttribute('data-xray-selected'); selectedEl = null; }
+    if (popEl) { popEl.removeAttribute('data-open'); try { if (typeof popEl.hidePopover === 'function' && popEl.matches(':popover-open')) popEl.hidePopover(); } catch (_e) {} }
+    const pf = priorFocus; priorFocus = null;
+    if (pf && pf.isConnected && typeof pf.focus === 'function') { try { pf.focus({ preventScroll: true }); } catch (_e) {} }
+  }
+  function inspect(el, ev) {
+    if (!el || el.nodeType !== 1 || !el.isConnected) return null;
+    if (selectedEl && !selectedEl.isConnected) closePopover();
+    const act = document.activeElement;
+    if (!isPopoverOpen() || (act && (!popEl || !popEl.contains(act)))) priorFocus = act;
+    if (!active) setActive(true, false);
+    ensureOverlay();
+    if (selectedEl && selectedEl !== el) selectedEl.removeAttribute('data-xray-selected');
+    selectedEl = el; selectedEl.setAttribute('data-xray-selected', '1');
+    lastReport = extractBacking(el); renderReport(lastReport); popEl.setAttribute('data-open', 'true');
+    try { if (typeof popEl.showPopover === 'function' && !popEl.matches(':popover-open')) popEl.showPopover(); } catch (_e) {}
+    positionPopover(el, ev);
+    if (uiRefs && uiRefs.closeBtn && typeof uiRefs.closeBtn.focus === 'function') uiRefs.closeBtn.focus({ preventScroll: true });
+    return lastReport;
+  }
+  function setActive(on, fromMessage) {
+    const next = Boolean(on), changed = next !== active;
+    active = next;
+    if (next) {
+      if (document.documentElement) document.documentElement.setAttribute('data-quiet-inspect-active', '1');
+      ensureOverlay();
+      if (selectedEl && !selectedEl.isConnected) closePopover();
+      syncTabTargets(true);
+    } else {
+      closePopover(); syncTabTargets(false);
+      if (document.documentElement) document.documentElement.removeAttribute('data-quiet-inspect-active');
+      if (rootEl) { rootEl.remove(); rootEl = null; }
+      if (popEl) { popEl.remove(); popEl = null; }
+      uiRefs = null;
+    }
+    if (changed && !fromMessage) {
+      const pi = getParentOriginInfo();
+      if (pi && pi.target) try { window.parent.postMessage({ type: 'quiet:xray', active: active }, pi.target); } catch (_e) {}
+    }
+    return active;
+  }
+  function register(el, spec) {
+    if (!el || el.nodeType !== 1) return;
+    const s = spec && typeof spec === 'object' ? Object.assign({}, spec) : {};
+    registry.set(el, s);
+    if (el.dataset) {
+      if (s.kind && !el.dataset.backingKind) el.dataset.backingKind = s.kind;
+      if (s.producer && !el.dataset.producer) el.dataset.producer = s.producer;
+      if (s.schema && !el.dataset.schema) el.dataset.schema = s.schema;
+    }
+    if (active && !el.hasAttribute('tabindex')) setAttrs(el, { tabindex: '0', 'data-xray-tab': '1' });
+    notify(el);
+  }
+  function notify(el) {
+    if (selectedEl && !selectedEl.isConnected) { closePopover(); return null; }
+    if (!active || !selectedEl || !el || !isPopoverOpen()) return null;
+    if (el !== selectedEl && !(selectedEl.contains && selectedEl.contains(el)) && !(el.contains && el.contains(selectedEl))) return null;
+    lastReport = extractBacking(selectedEl); renderReport(lastReport);
+    return lastReport;
+  }
+  if (document && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', function (e) {
+      if (!active || !e.target || typeof e.target.closest !== 'function' || e.target.closest('.va-xray-root, .va-xray-popover')) return;
+      const target = e.target.closest(TARGET_SEL), ctrl = e.target.closest('button, a, input, select, textarea, label, summary, [role="tab"], [role="button"]');
+      if (ctrl && ctrl !== target) return;
+      if (target) inspect(target, e);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyI' || String(e.key || '').toLowerCase() === 'i')) {
+        if (canUseHotkey()) { e.preventDefault(); setActive(!active, false); }
+      } else if (active && e.key === 'Escape') {
+        if (document.querySelector('dialog[open]')) return;
+        e.preventDefault(); if (isPopoverOpen()) closePopover(); else setActive(false, false);
+      } else if (active && (e.key === 'Enter' || e.key === ' ') && e.target && typeof e.target.matches === 'function' && e.target.matches('[data-xray-tab="1"]')) {
+        e.preventDefault(); inspect(e.target, e);
+      }
+    });
+  }
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('message', function (ev) {
+      if (!ev || !ev.data || ev.data.type !== 'quiet:xray') return;
+      const pi = getParentOriginInfo(), loc = window.location || {};
+      if (!pi || ev.source !== window.parent) return;
+      if (!(loc.protocol === 'file:' || pi.isFile || (pi.origin && pi.origin !== 'null' && ev.origin === pi.origin))) return;
+      setActive(Boolean(ev.data.active), true);
+    });
+  }
+  function boot() { if (document && typeof document.createElement === 'function' && shouldAutoActivate()) setActive(true, true); }
+  if (document && document.readyState === 'loading' && typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', boot); else boot();
+
+  window.QuietInspect = {
+    setActive: function (on) { return setActive(on, false); }, isActive: function () { return active; },
+    toggle: function () { return setActive(!active, false); }, inspect: function (el) { return inspect(el); },
+    closePopover: closePopover, register: register, notify: notify,
+    getLastReport: function () { return lastReport; }, canUseHotkey: canUseHotkey,
+  };
+})(window, document);
 
 
 /* SPDX-License-Identifier: Apache-2.0 */
@@ -2852,12 +3150,15 @@
       if (global.QuietEChartsAdapter && typeof global.QuietEChartsAdapter.refresh === 'function') global.QuietEChartsAdapter.refresh(doc);
     } catch (_err) {}
   }
-  function syncCardExport(card, defaultHeaders, rows, seriesId, seriesName, pts, receipt) {
+  function syncCardExport(card, defaultHeaders, rows, seriesId, seriesName, pts, receipt, extra) {
     if (!card || !global.QuietCardExport || typeof global.QuietCardExport.updateBacking !== 'function') return;
     var prev = global.QuietCardExport.parsePayload ? (global.QuietCardExport.parsePayload(card) || {}) : {};
     var headers = Array.isArray(prev.headers) && prev.headers.length ? prev.headers : defaultHeaders;
     var series = [{ id: seriesId, name: seriesName, data_points: pts.map(function (p) { return { x: p.x, y: p.y, u_y: p.u }; }) }];
-    global.QuietCardExport.updateBacking(card, { headers: headers, rows: rows, series: series, receipt: receipt });
+    var next = { headers: headers, rows: rows, series: series, receipt: receipt };
+    if (extra && extra.backing_kind) next.backing_kind = extra.backing_kind;
+    if (extra && extra.solver) next.solver = extra.solver;
+    global.QuietCardExport.updateBacking(card, next);
   }
   function syncV11Form(doc, pts, shockLabel, winKey, btn) {
     var q1 = pts.length ? pts[0].y.toFixed(1) + '%' : '—', last = pts.length ? pts[pts.length - 1] : null, q8Pt = pts.length >= 8 ? pts[7] : null;
@@ -2881,13 +3182,15 @@
       var lStr = last ? last.y.toFixed(1) + '%' : '—', lHead = last ? (last.y >= 20 ? '+' : '') + (last.y - 20.0).toFixed(1) + '%' : '—';
       ro.textContent = shockLabel + ' (' + winKey + '): ' + (last ? ('Q1 ' + q1 + ' -> Q' + last.x + ' ' + lStr + ' (' + (q8Pt ? headStr : lHead) + ' vs 20.0% floor).') : 'No samples in selected horizon (N = 0).');
     }
+    var summary = { q1: q1, q8: q8, headroom: headStr, state: st, status: pillTxt };
     var form = doc.getElementById('v11-solver-form');
-    if (!form) return;
+    if (!form) return summary;
     var fMap = { shock: shockLabel, shock_bps: shockLabel, rate_shock: shockLabel, horizon: winKey, window: winKey, q1: q1, q1_pct: q1, q1_drawdown_bps: q1, q8: q8, q8_pct: q8, q8_drawdown_pct: q8, headroom: headStr, headroom_pct: headStr, headroom_m: headStr, sample_count: String(pts.length), n: String(pts.length), status: pillTxt, gate: pillTxt };
     form.querySelectorAll('output[data-field-path], [data-field-path]').forEach(function (out) {
       var fp = String(out.getAttribute('data-field-path') || '').toLowerCase(), val = fMap[fp] !== undefined ? fMap[fp] : fMap[fp.split('.').pop()];
       if (val !== undefined) { out.textContent = val; if ('value' in out) out.value = val; }
     });
+    return summary;
   }
   function setCurvePath(grp, proj, pairs) {
     var pEl = grp.querySelector('path'), plEl = grp.querySelector('polyline');
@@ -2929,7 +3232,7 @@
     }
     var legP = plotRoot ? plotRoot.querySelector('.qe-leg-param') : null;
     if (legP) legP.textContent = '\u0394y = ' + shockLabel;
-    syncV11Form(doc, pts, shockLabel, winKey, btn);
+    var formSum = syncV11Form(doc, pts, shockLabel, winKey, btn);
     updateEChartsWrap(doc, plotRoot, function (p) {
       (p.series || []).forEach(function (sr) {
         if (sr.epistemic === 'analytical_model') {
@@ -2942,10 +3245,18 @@
       if (p.residuals) p.residuals.points = pts.map(function (pt) { return [pt.x, Number(Math.max(-2.8, Math.min(2.8, (pt.y - pt.m) / pt.u)).toFixed(3))]; });
     });
     var rows = pts.map(function (pt) { return [String(pt.x), pt.y.toFixed(1), '±' + pt.u.toFixed(1), pt.m.toFixed(1)]; });
-    syncCardExport(doc.querySelector('#v11-plot figure, #v11-plot .va-figure-card'),
-      ['Stress Test Horizon, q / quarter', 'Portfolio Liquidity Ratio, L_ratio / %', '± u_y', 'Model'],
-      rows, 'mc-median-liquidity', 'Monte Carlo Median Liquidity (n = 10,000)', pts,
-      { producer: '/api/v9/treasury/drawdown-stress', schema: 'urn:quiet-ui:schema:v9:plot', wired_inputs: ['shock=' + shockLabel, 'horizon=' + winKey], freshness: 'Scenario live · synced', sample_count: rows.length });
+    var card = doc.querySelector('#v11-plot figure, #v11-plot .va-figure-card');
+    var peakBps = pts.length ? Math.round((36.4 - Math.min.apply(null, pts.map(function (p) { return p.y; }))) * 100) : 0;
+    var solver = {
+      inputs: { horizon_yr: winKey === 'early' ? 1 : (winKey === 'zero' ? 0 : 2), shock_bps: bps, horizon: winKey, floor_pct: 20.0 },
+      formula: 'drawdown(t) = f(shock_bps, duration_drift)',
+      outputs: { peak_bps: peakBps, recovery_q: pts.length ? ('Q' + pts[pts.length - 1].x) : '—', q1_pct: formSum.q1, q8_pct: formSum.q8, headroom: formSum.headroom, status: formSum.status },
+    };
+    var rec = { producer: '/api/v9/treasury/drawdown-stress', schema: 'urn:quiet-ui:schema:v9:plot', backing_kind: 'solver', wired_inputs: ['shock=' + shockLabel, 'horizon=' + winKey], freshness: 'Scenario live · synced', sample_count: rows.length };
+    if (card && global.QuietInspect && typeof global.QuietInspect.register === 'function') {
+      global.QuietInspect.register(card, { kind: 'solver', producer: rec.producer, schema: rec.schema, wiredInputs: rec.wired_inputs, freshness: rec.freshness, sample_count: rows.length, inputs: solver.inputs, formula: solver.formula, outputs: solver.outputs });
+    }
+    syncCardExport(card, ['Stress Test Horizon, q / quarter', 'Portfolio Liquidity Ratio, L_ratio / %', '± u_y', 'Model'], rows, 'mc-median-liquidity', 'Monte Carlo Median Liquidity (n = 10,000)', pts, rec, { backing_kind: 'solver', solver: solver });
   }
 
   function applyV06(doc, btn) {
@@ -2972,7 +3283,8 @@
     var rows = bins.map(function (b) { return [b.x.toFixed(2), b.y.toFixed(2), '±' + b.u.toFixed(3), b.x.toFixed(2)]; });
     syncCardExport(card, ['Predicted Confidence, p_hat', 'Observed Empirical Frequency, f_obs', '± u_y', 'Model'],
       rows, 'val-bins-meas', 'Validation Cohort Bins (120/bin)', bins,
-      { producer: '/api/v9/calibration/reliability-bins', schema: 'urn:quiet-ui:schema:v9:plot', wired_inputs: ['bin_filter=' + filterKey], freshness: 'CLS-ROUTER-V4 · synced', sample_count: rows.length });
+      { producer: '/api/v9/calibration/reliability-bins', schema: 'urn:quiet-ui:schema:v9:plot', backing_kind: 'dto', wired_inputs: ['bin_filter=' + filterKey], freshness: 'CLS-ROUTER-V4 · synced', sample_count: rows.length },
+      { backing_kind: 'dto' });
   }
 
   global.QuietV11Solver = { applyV11: applyV11, applyV06: applyV06 };
@@ -4135,18 +4447,43 @@
     var sev = st.sevFilter || 'all';
     var q = String(st.query || '').trim();
     var bkt = st.activeBucket === undefined || st.activeBucket === null || st.activeBucket === '' ? 'all' : String(st.activeBucket);
-    return pushBacking(card, {
+    var res = pushBacking(card, {
+      backing_kind: 'dto',
       headers: ['Window', 'Matched Events', 'Critical', 'Status'],
       rows: rows,
       series: [{ id: 'triage-volume', name: 'Matched Events', data_points: rows.map(function (r) { return { x: r[0], y: Number(r[1]) || 0, critical: Number(r[2]) || 0 }; }) }],
       receipt: {
         producer: '/api/v9/incidents/triage-stream',
         schema: 'urn:quiet-ui:schema:v9:triage-histogram',
+        backing_kind: 'dto',
         wired_inputs: ['severity=' + sev, 'bucket=' + bkt, 'search=' + (q || 'none')],
         freshness: visCount + '/' + totalCount + ' events · live',
         sample_count: rows.length,
       },
     });
+    if (global.QuietInspect) {
+      var tblScope = (root && root.querySelector) ? root : (typeof document !== 'undefined' ? document : null);
+      var tblEl = tblScope ? (tblScope.querySelector('.v24-table-scroll[data-backing-kind="table"]') || tblScope.querySelector('[data-backing-kind="table"]')) : null;
+      if (tblEl) {
+        if (typeof global.QuietInspect.register === 'function' && (visList.length > 0 || visCount === 0)) {
+          var tblDom = tblEl.querySelector('table');
+          var hdrs = tblDom ? Array.prototype.map.call(tblDom.querySelectorAll('thead th'), function (th) { return (th.textContent || '').trim(); }) : [];
+          var visRows = visList.map(function (tr) { return Array.prototype.map.call(tr.cells, function (c) { return (c.textContent || '').trim(); }); });
+          global.QuietInspect.register(tblEl, {
+            kind: 'table',
+            producer: tblEl.getAttribute('data-producer') || '/api/v9/incidents/triage-stream',
+            schema: tblEl.getAttribute('data-schema') || 'urn:quiet-ui:schema:v9:triage-events',
+            wiredInputs: ['severity=' + sev, 'bucket=' + bkt, 'search=' + (q || 'none')],
+            freshness: visCount + '/' + totalCount + ' events · live',
+            sample_count: visCount,
+            headers: hdrs,
+            rows: visRows,
+          });
+        }
+        if (typeof global.QuietInspect.notify === 'function') global.QuietInspect.notify(tblEl);
+      }
+    }
+    return res;
   }
 
   function syncV25(root, spanFilter) {
@@ -4156,12 +4493,14 @@
     var matched = V25_SPANS.filter(function (row) { return grp === 'all' || row[7] === grp; });
     var rows = matched.map(function (row) { return row.slice(0, 7); });
     return pushBacking(card, {
+      backing_kind: 'table',
       headers: ['Node / Span', 'Dist.', 'Depth', 'Pump Current', 'Span Loss', 'OSNR', 'Status'],
       rows: rows,
       series: [{ id: 'osnr-margin', name: 'Channel OSNR (dB)', data_points: matched.map(function (r) { return { x: parseInt(r[1], 10), y: parseFloat(r[5]), label: r[0] }; }) }],
       receipt: {
         producer: '/api/v9/subsea/bathymetry-spans',
         schema: 'urn:quiet-ui:schema:v9:bathymetry-spans',
+        backing_kind: 'table',
         wired_inputs: ['span_group=' + grp],
         freshness: grp === 'all' ? 'Wet-plant live · 10/10 spans' : 'Filtered span · ' + rows.length + '/10',
         sample_count: rows.length,
@@ -4233,7 +4572,24 @@
       return ['M' + m, '$' + va.toFixed(2) + 'M', '$' + vb.toFixed(2) + 'M', '$' + vc.toFixed(2) + 'M', headroom];
     });
     var producer = isS53 ? '/api/v9/infra/tradespace-crossover' : '/api/v9/capacity/trade-space';
+    var schema = isS53 ? 'urn:quiet-ui:schema:v9:tradespace-solver' : 'urn:quiet-ui:schema:v9:trade-space';
+    var totB = sB.length > 36 ? Number(Number(sB[36]).toFixed(2)) : null;
+    var headroomVal = totB !== null ? Number((cap - totB).toFixed(2)) : (p.headroom !== undefined ? p.headroom : null);
+    var solver = {
+      inputs: { growth_pct: growth, commit_pct: commit, runway_floor_mo: runway, cap_m: cap },
+      formula: 'spend(m, g, c) = upfront(c) + sum_t(base * (1 + g)^(t/12) * mult(c)); headroom = cap_m - spend_b(36)',
+      outputs: { winner: String(p.winner || ''), crossover_month: p.crossoverMonth !== undefined ? p.crossoverMonth : null, total_b_musd: totB, headroom: headroomVal, runway_b_mo: p.runwayB !== undefined ? Number(p.runwayB) : null, gate_state: String(p.gateState || '') },
+    };
+    if (p.utilization !== undefined) solver.inputs.utilization = p.utilization;
+    if (p.latency_ms !== undefined) solver.outputs.latency_ms = p.latency_ms;
+    var wired = ['growth=' + growth + '%', 'commit=' + commit + '%', 'runway=' + runway + 'mo'];
+    var fresh = 'Solver live · ' + String(p.winner || p.gateState || 'synced');
+    if (global.QuietInspect && typeof global.QuietInspect.register === 'function') {
+      global.QuietInspect.register(card, { kind: 'solver', producer: producer, schema: schema, wiredInputs: wired, freshness: fresh, sample_count: rows.length, inputs: solver.inputs, formula: solver.formula, outputs: solver.outputs });
+    }
     return pushBacking(card, {
+      backing_kind: 'solver',
+      solver: solver,
       headers: ['Checkpoint', 'Option A PayGo', 'Option B Hybrid', 'Option C Colo', 'Cap Headroom (B)'],
       rows: rows,
       series: [
@@ -4243,9 +4599,10 @@
       ],
       receipt: {
         producer: producer,
-        schema: isS53 ? 'urn:quiet-ui:schema:v9:tradespace-solver' : 'urn:quiet-ui:schema:v9:trade-space',
-        wired_inputs: ['growth=' + growth + '%', 'commit=' + commit + '%', 'runway=' + runway + 'mo'],
-        freshness: 'Solver live · ' + String(p.winner || p.gateState || 'synced'),
+        schema: schema,
+        backing_kind: 'solver',
+        wired_inputs: wired,
+        freshness: fresh,
         sample_count: rows.length,
       },
     });

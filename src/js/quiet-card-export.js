@@ -19,11 +19,7 @@
       try {
         ta.value = text;
         ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.top = '0';
-        ta.style.left = '0';
-        ta.style.opacity = '0';
-        ta.style.pointerEvents = 'none';
+        ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
         document.body.appendChild(ta);
         ta.focus({ preventScroll: true });
         ta.select();
@@ -58,39 +54,25 @@
     status.classList.add('is-visible');
     status.classList.toggle('is-error', !!isErr);
     clearTimeout(status._qeTimer);
-    status._qeTimer = setTimeout(() => {
-      status.classList.remove('is-visible', 'is-error');
-      status.textContent = '';
-    }, 2800);
+    status._qeTimer = setTimeout(() => { status.classList.remove('is-visible', 'is-error'); status.textContent = ''; }, 2800);
   }
 
   let syncScheduled = false;
   const _cueObserver = typeof ResizeObserver === 'function'
-    ? new ResizeObserver((entries) => {
-        entries.forEach((entry) => {
-          const el = entry.target;
-          el.classList.toggle('has-overflow', el.scrollWidth > el.clientWidth + 2);
-        });
-      })
+    ? new ResizeObserver((entries) => entries.forEach((e) => e.target.classList.toggle('has-overflow', e.target.scrollWidth > e.target.clientWidth + 2)))
     : null;
 
   function syncScrollCues() {
     syncScheduled = false;
     document.querySelectorAll('.va-diverging-scroll').forEach((el) => {
-      if (_cueObserver && !el._qeObserved) {
-        el._qeObserved = true;
-        _cueObserver.observe(el);
-      }
+      if (_cueObserver && !el._qeObserved) { el._qeObserved = true; _cueObserver.observe(el); }
       el.classList.toggle('has-overflow', el.scrollWidth > el.clientWidth + 2);
     });
   }
 
-  function scheduleSyncScrollCues() {
-    if (syncScheduled) return;
-    syncScheduled = true;
-    safeRaf(syncScrollCues);
-  }
   const safeRaf = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 0));
+  const notifyInspect = (el) => { if (el && window.QuietInspect && typeof window.QuietInspect.notify === 'function') window.QuietInspect.notify(el); };
+  function scheduleSyncScrollCues() { if (!syncScheduled) { syncScheduled = true; safeRaf(syncScrollCues); } }
   const normalizeMode = (m) => (m === 'table' || m === 'json' ? m : 'plot');
   function buildJsonSlice(p) {
     const o = p && typeof p === 'object' ? p : {};
@@ -241,12 +223,14 @@
     card.querySelectorAll('[data-receipt-field="wired_inputs"]').forEach((el) => { el.textContent = scopeStr; });
     const payloadEl = card.querySelector('script.qe-export-payload');
     const payload = readPayload(card);
-    if (!payload || !payloadEl) return;
-    const prevRec = payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : {};
-    payload.receipt = Object.assign({}, prevRec, { wired_inputs: [scopeStr], active_scope: scopeStr });
-    payloadEl.textContent = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
-    const jsonText = JSON.stringify(buildJsonSlice(payload), null, 2);
-    card.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+    if (payload && payloadEl) {
+      const prevRec = payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : {};
+      payload.receipt = Object.assign({}, prevRec, { wired_inputs: [scopeStr], active_scope: scopeStr });
+      payloadEl.textContent = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+      const jsonText = JSON.stringify(buildJsonSlice(payload), null, 2);
+      card.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+    }
+    notifyInspect(card);
   }
 
   function activateHexTile(tile) {
@@ -289,9 +273,8 @@
       span.textContent = d.lead_clause || '';
       lead.replaceChildren(span, document.createTextNode(' ' + (d.lead_rest || '')));
     }
-    const callouts = root.querySelectorAll('[data-v22-callout]');
     const stats = Array.isArray(d.callouts) ? d.callouts : [];
-    callouts.forEach((box, idx) => {
+    root.querySelectorAll('[data-v22-callout]').forEach((box, idx) => {
       const s = stats[idx];
       if (!s) return;
       const numEl = box.querySelector('.va-callout-num');
@@ -301,6 +284,16 @@
     });
     const card = root.querySelector('[data-qe-card="v22-reading-hex-map"], .va-figure-card, .qe-figure, .va-qe-card') || root.closest('.va-figure-card, .qe-figure, .va-qe-card');
     syncEditorialScopeReceipt(card, `scope=${scope}`);
+    const formProd = root.querySelector('.va-schema-form[data-producer]')?.getAttribute('data-producer') || '';
+    const essays = new Set(root.querySelectorAll('#v22-reading-essay, #v22-mobility-essay, [data-backing-kind="markdown"]'));
+    if (root.parentElement) root.parentElement.querySelectorAll('#v22-reading-essay, #v22-mobility-essay, [data-backing-kind="markdown"]').forEach((el) => essays.add(el));
+    const pMd = root.closest('[data-backing-kind="markdown"]');
+    if (pMd) essays.add(pMd);
+    essays.forEach((el) => {
+      const cur = (el.dataset.producer || formProd || `/api/v9/civic/${el.id || 'brief'}`).replace(/([?&])scope=[^&]*/g, '').replace(/[?&]$/, '');
+      el.dataset.producer = d.producer || `${cur}${cur.includes('?') ? '&' : '?'}scope=${scope}`;
+      notifyInspect(el);
+    });
     if (d.focus_state) {
       const tile = Array.from(root.querySelectorAll('.va-hex-tile')).find((el) => el.getAttribute('data-state') === d.focus_state);
       if (tile) activateHexTile(tile);
@@ -311,17 +304,10 @@
       if (ro) {
         const msg = d.focus_summary || '';
         const idx = msg.indexOf(' · Select ');
-        if (idx >= 0) {
-          const sp = document.createElement('span');
-          sp.className = 'va-hex-prompt';
-          sp.textContent = msg.slice(idx);
-          ro.replaceChildren(document.createTextNode(msg.slice(0, idx)), sp);
-        } else {
-          const sp = document.createElement('span');
-          sp.className = 'va-hex-prompt';
-          sp.textContent = msg || 'Select any state hex tile to inspect exact rate and bin.';
-          ro.replaceChildren(sp);
-        }
+        const sp = document.createElement('span');
+        sp.className = 'va-hex-prompt';
+        if (idx >= 0) { sp.textContent = msg.slice(idx); ro.replaceChildren(document.createTextNode(msg.slice(0, idx)), sp); }
+        else { sp.textContent = msg || 'Select any state hex tile to inspect exact rate and bin.'; ro.replaceChildren(sp); }
       }
     }
   }
@@ -402,15 +388,26 @@
     const wiredInputs = Array.isArray(wiredRaw) ? wiredRaw.map(String) : (wiredRaw ? [String(wiredRaw)] : ['static spec']);
     const rawCount = nRec.sample_count !== undefined && nRec.sample_count !== null ? Number(nRec.sample_count) : rows.length;
     const count = Number.isFinite(rawCount) ? rawCount : rows.length;
+    const backingKind = String(nRec.backing_kind ?? next.backing_kind ?? pRec.backing_kind ?? cardEl.dataset?.backingKind ?? '').trim();
     const receipt = {
-      producer: String(nRec.producer ?? pRec.producer ?? 'compile_evidence.py'),
-      schema: String(nRec.schema ?? pRec.schema ?? '$schema'),
+      producer: String(nRec.producer ?? next.producer ?? pRec.producer ?? cardEl.dataset?.producer ?? 'compile_evidence.py'),
+      schema: String(nRec.schema ?? next.schema ?? pRec.schema ?? cardEl.dataset?.schema ?? '$schema'),
       wired_inputs: wiredInputs,
       freshness: String(nRec.freshness ?? pRec.freshness ?? 'Build snapshot'),
       sample_count: count,
     };
+    if (backingKind) receipt.backing_kind = backingKind;
+    if (cardEl.dataset) {
+      if (nRec.producer !== undefined || next.producer !== undefined) cardEl.dataset.producer = receipt.producer;
+      if (nRec.schema !== undefined || next.schema !== undefined) cardEl.dataset.schema = receipt.schema;
+      if (nRec.backing_kind !== undefined || next.backing_kind !== undefined) cardEl.dataset.backingKind = backingKind;
+    }
     const { tsv, markdown } = buildExportStrings(title, subtitle, note, source, headers, rows);
     const merged = { title, subtitle, note, source, tsv, markdown, headers, rows, series, receipt };
+    const solver = next.solver !== undefined ? next.solver : prev.solver;
+    const markdownDoc = next.markdown_doc !== undefined ? next.markdown_doc : prev.markdown_doc;
+    if (solver && typeof solver === 'object') merged.solver = solver;
+    if (typeof markdownDoc === 'string') merged.markdown_doc = markdownDoc;
     let payloadEl = cardEl.querySelector('script.qe-export-payload');
     if (!payloadEl) {
       payloadEl = Object.assign(document.createElement('script'), { type: 'application/json', className: 'qe-export-payload' });
@@ -420,9 +417,14 @@
     rebuildCardTable(cardEl, headers, rows, title);
     cardEl.querySelectorAll('[data-qe-row-count]').forEach((el) => { el.textContent = `N = ${count} rows`; });
     const fields = { producer: receipt.producer, schema: receipt.schema, wired_inputs: wiredInputs.join(', '), freshness_count: `${receipt.freshness} · N = ${count}` };
-    Object.keys(fields).forEach((k) => cardEl.querySelectorAll(`[data-receipt-field="${k}"]`).forEach((el) => { el.textContent = fields[k]; }));
-    const jsonText = JSON.stringify(buildJsonSlice(merged), null, 2);
-    cardEl.querySelectorAll('[data-qe-json-code]').forEach((el) => { el.textContent = jsonText; });
+    if (cardEl.querySelector('.va-connection-receipt, [data-qe-receipt], [data-receipt-field]')) {
+      Object.keys(fields).forEach((k) => cardEl.querySelectorAll(`[data-receipt-field="${k}"]`).forEach((el) => { el.textContent = fields[k]; }));
+    }
+    const jsonEls = cardEl.querySelectorAll('[data-qe-json-code]');
+    if (jsonEls.length) {
+      const jsonText = JSON.stringify(buildJsonSlice(merged), null, 2);
+      jsonEls.forEach((el) => { el.textContent = jsonText; });
+    }
     const warmupMin = typeof next.warmup_min === 'number' && next.warmup_min >= 0 ? next.warmup_min : 10;
     const stateMsg = count === 0 ? 'No matching records (N = 0)' : (count < warmupMin ? `Warming up — ${count} samples collected` : '');
     cardEl.querySelectorAll('.va-receipt-state, [data-qe-state-msg]').forEach((el) => {
@@ -432,6 +434,7 @@
       el.classList.toggle('is-warmup', count > 0 && count < warmupMin);
     });
     scheduleSyncScrollCues();
+    notifyInspect(cardEl);
     return merged;
   }
 

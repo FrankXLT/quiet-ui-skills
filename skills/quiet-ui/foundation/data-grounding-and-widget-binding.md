@@ -76,45 +76,49 @@ Interfaces shipped with Quiet UI represent the **host application**, never Quiet
 
 ---
 
-## 6. Per-Plot Three-Stop Backing Layer (`Plot | Table | JSON`) & Connection Receipt
+## 6. Zero-Chrome Backing Modes (`none | table | tabs`), Anti-Retrofit Rule & Dev X-Ray
 
-Analytical surfaces must let operators verify every plotted point against tabular rows and raw schema-valid JSON without leaving the card—while keeping single-value KPI tiles uncluttered.
+Analytical surfaces should preserve clean end-user calm by default while still backing every figure with verified payloads and giving developers instant on-demand inspection when needed.
 
-### 6.1 Strict Applicability Rule (`Plot | Table | JSON`)
-- **Permitted Only on Multi-Point Analytical Figures**: Render the 3-stop `.va-tab-strip` switcher (`Plot | Table | JSON`) **exclusively** on multi-point charts, time-series plots, distributions, Sankeys, and analytical figures.
-- **Forbidden on Scalar & Chrome Elements**: **Never** attach `Plot | Table | JSON` switchers to KPI cards (`.va-kpi-card`, `.va-kpi-gauge-card`), scalar stat strips, navigation links, or settings panels.
+### 6.1 Hard Anti-Retrofit Rule & Backing Modes (`--backing-ui none|table|tabs`)
+> [!IMPORTANT]
+> **Anti-Retrofit Rule**: AI coding agents applying or upgrading Quiet UI in an application MUST NEVER remodel existing or end-user views into `Plot | Table | JSON` cards or inject visible `.va-connection-receipt` banners unless the user explicitly asks for a multi-view developer/portal card (`--backing-ui tabs` / `backing_ui="tabs"`).
 
-### 6.2 The 4-Fact Connection Receipt
-Every multi-point plot card MUST expose a compact provenance footer (or `<details class="qe-data-contract">`) displaying four concrete facts:
+- **Default `backing_ui="none"` (Zero-Chrome End-User Default)**: `compile_evidence.py` and `wrap_takeaway_card` default to `backing_ui="none"`, emitting a clean end-user visual paired with headless provenance (`data-producer`, `data-schema`, `data-backing-kind`, and `<script class="qe-export-payload" type="application/json">` — zero visible tab bars, JSON tabs, or `.va-connection-receipt` chrome).
+- **Optional `--backing-ui table`**: Adds a clean end-user `Table` toggle (without raw JSON tabs or visible `.va-connection-receipt` banners) when end users directly benefit from inspecting tabular rows.
+- **Explicit `--backing-ui tabs` (Developer / Reference Portals Only)**: Reserved for the Quiet UI Studio, Component Library (`docs/bench/evidence-bench.html`), and explicit multi-view developer portals. Attach `.va-tab-strip` (`Plot | Table | JSON`) **exclusively** to multi-point analytical figures—**never** to scalar KPI cards (`.va-kpi-card`, `.va-kpi-gauge-card`), stat strips, navigation links, or settings panels.
+
+### 6.2 Format-Agnostic Opt-In Dev X-Ray (`?quiet_inspect=1` / `Alt+Shift+I` / Studio `X-Ray`)
+- **Zero Normal Layout Shift (`0px`)**: Dev X-Ray stays completely dormant in normal end-user sessions and activates only when toggled via `?quiet_inspect=1`, `Alt+Shift+I` (local/preview), or the Studio `X-Ray` button.
+- **5 Native Backing Formats (`window.QuietInspect.register(el, spec)`)**: Register figures, tables, markdown prose, schema forms, or solvers using `data-backing-kind` (`dto`, `table`, `markdown`, `form`, `solver`). When active, the on-demand X-Ray popover surfaces the **4-Fact Connection Receipt** and a one-click **`Copy Backing`** action:
 
 | Receipt Fact | Required Content | Example Value |
 | :--- | :--- | :--- |
 | **1. Backend Producer** | Exact route, RPC, or Python/Go handler symbol | `GET /api/v1/telemetry/latency (telemetry.get_series)` |
 | **2. Schema** | Canonical `urn:quiet-ui:schema:v9:*` or OpenAPI/Pydantic model | `urn:quiet-ui:schema:v9:latency-series` (`LatencySeriesResponse`) |
 | **3. Wired Inputs** | Exact scoped DOM control IDs and active query params | `#win-range=24h, #svc-filter=auth-api` |
-| **4. Freshness & Sample Count** | Last-updated UTC timestamp + sample count `N` | `2026-12-07 12:40 UTC · n = 148` (or `Warming up — 4 samples collected`) |
+| **4. Freshness & Sample Count** | Last-updated UTC timestamp + sample count `N` | `2026-12-08 12:40 UTC · n = 148` (or `Warming up — 4 samples collected`) |
 
 ### 6.3 Lockstep Sync, Responsive Parity & `window.QuietCardExport.updateBacking`
-- **Single-Buffer Lockstep**: Switching between `Plot`, `Table`, and `JSON` reads one validated payload without re-fetching or recomputing divergent totals (`KPI == Sum(Plot) == Table == JSON.rows.length`).
-- **Responsive Viewport Parity (`390px` / `900px` / `1440px`)**: Keep `.va-tab-strip` + receipt facts inside a wrapping `.va-pane-hdr` / card footer so zero tabs clip at `390px` (`[PANE_CONTROL_CLIPPED]`). Table mode wraps inside `.va-table-wrap` without horizontal desktop overflow (`>= 1280px`), and JSON mode renders inside `<pre class="va-json-view">`.
-- **Empty (`N === 0`) & Warmup (`N < 10`) Handling**: When `N === 0`, route all three stops to `.va-empty-state[data-kind="first-run|filtered"]` (`Clear filters` CTA when filtered); when `0 < N < 10`, disclose `Warming up — N samples collected` inside the Connection Receipt and omit steady-state trend badges across `Plot`, `Table`, and `JSON`.
+- **Single-Buffer Lockstep**: `QuietCardExport.updateBacking` keeps headless `qe-export-payload` (and `Table`/`JSON`/receipt DOM when `data-backing-ui="tabs"` is explicitly enabled) synchronized from one validated payload (`KPI == Sum(Plot) == Table == JSON.rows.length`).
+- **Responsive Viewport Parity (`390px` / `900px` / `1440px`)**: In `table` or `tabs` mode, keep `.va-tab-strip` inside a wrapping `.va-pane-hdr` / card footer so zero tabs clip at `390px` (`[PANE_CONTROL_CLIPPED]`), wrap tables inside `.va-table-wrap` without desktop horizontal overflow (`>= 1280px`), and render JSON inside `<pre class="va-json-view">`.
+- **Empty (`N === 0`) & Warmup (`N < 10`) Handling**: When `N === 0`, route active views to `.va-empty-state[data-kind="first-run|filtered"]` (`Clear filters` CTA when filtered); when `0 < N < 10`, disclose `Warming up — N samples collected` inside the headless backing / Dev X-Ray receipt (or `.va-connection-receipt` when `tabs` is active) and omit steady-state trend badges.
 
 ```javascript
-// Sync Plot, Table, JSON tabs, CSV/JSON export buffers, and 4-fact Connection Receipt in lockstep
+// Sync headless qe-export-payload, Dev X-Ray metadata, and optional table/tabs UI in lockstep
 window.QuietCardExport.updateBacking(cardEl, {
-  producer: 'GET /api/v1/telemetry/latency',
-  schema: 'urn:quiet-ui:schema:v9:latency-series',
-  wiredInputs: { window: '#latency-win-select', service: '#latency-svc-filter' },
-  updatedAtUtc: payload.updated_at_utc,
-  sampleCount: payload.points.length, // triggers warmup notice if < 10; empty state if === 0
-  stale: Boolean(payload.from_cache),
-  columns: [
-    { key: 'ts', label: 'Timestamp (UTC)' },
-    { key: 'p50_ms', label: 'P50 (ms)', unit: 'ms' },
-    { key: 'p99_ms', label: 'P99 (ms)', unit: 'ms' },
-  ],
-  rows: payload.points,
-  jsonPayload: payload,
+  backing_kind: 'table', // dto | table | markdown | form | solver
+  headers: ['Timestamp (UTC)', 'P50 (ms)', 'P99 (ms)'],
+  rows: payload.points.map((pt) => [pt.ts, String(pt.p50_ms), String(pt.p99_ms)]),
+  series: [{ id: 'p99', name: 'P99 (ms)', data_points: payload.points.map((pt) => ({ x: pt.ts, y: pt.p99_ms })) }],
+  receipt: {
+    producer: 'GET /api/v1/telemetry/latency',
+    schema: 'urn:quiet-ui:schema:v9:latency-series',
+    backing_kind: 'table',
+    wired_inputs: ['window=24h', 'service=auth-api'],
+    freshness: payload.from_cache ? 'Stale cache · ' + payload.updated_at_utc : 'Live · ' + payload.updated_at_utc,
+    sample_count: payload.points.length, // triggers warmup notice if < 10; empty state if === 0
+  },
 });
 ```
 
@@ -335,7 +339,7 @@ The auditor enforces terminal `@layer utilities` `.hidden` placement (`[HIDDEN_L
 6. **Cyclical & Showcase Privacy Hygiene**: Do cyclical charts plot `Min–Max` whiskers + `Active Avg` + `Recent` in consistent units (`buildCyclicalWhiskerOption`), and are public showcases sanitized via `SHA-256[:12]` + a `0`-match grep gate?
 7. **Chrome & Density Purity**: Is application chrome free of `> 2` density stops (`[DENSITY_STOP_SPRAWL]`), footer clutter (`[RAIL_FOOTER_CLUTTER]`), emojis, jargon, `Quiet` badges, and `brain:` IDs?
 8. **Snapshot Purity**: Are preview/demo states loaded cleanly without inline mock JS arrays or static `.json` fixture files alongside app code (`[JSON_MOCK_FIXTURE]`)?
-9. **Per-Plot `Plot | Table | JSON` & Connection Receipt**: Is the 3-stop switcher limited strictly to multi-point analytical plots, synced via `window.QuietCardExport.updateBacking(card, state)`, with all 4 Connection Receipt facts (`Producer`, `Schema`, `Wired Inputs`, `Freshness & N`) intact across `390px`/`900px`/`1440px`?
+9. **Zero-Chrome Default, Anti-Retrofit & Dev X-Ray**: Do end-user views stay free of unsolicited `Plot | Table | JSON` chrome and `.va-connection-receipt` banners (`backing_ui="none"`, or `--backing-ui table` when requested), syncing headless `qe-export-payload` / Dev X-Ray (`QuietInspect.register`) via `window.QuietCardExport.updateBacking(card, state)`—reserving `--backing-ui tabs` strictly for explicit developer/reference portals?
 10. **Schema-Bound Form Hydration**: Are read-only scalar summaries and inspector drawers hydrated from one validated backend schema via React Hook Form + Zod (`watch`/`<output>`) or `<form class="va-schema-form">` + `<output data-field-path="...">` with zero freehand formula drift?
 11. **Physical Control Scoping**: Does every filter, dropdown, and chip strip reside inside—or share a direct hairline `.va-pane-hdr` / `.va-side-rail` with—the exact container/plot it mutates?
 
