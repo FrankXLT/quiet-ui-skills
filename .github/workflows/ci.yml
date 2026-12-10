@@ -76,12 +76,14 @@ jobs:
       - name: Run full Studio, Docs & Bench CDP test suite
         env:
           QUIET_REQUIRE_CDP: "1"
+          QUIET_CHROME_NO_SANDBOX: "1"
           CHROME_BIN: ${{ steps.setup_chrome.outputs.chrome-path }}
           CHROMEDRIVER_BIN: ${{ steps.setup_chrome.outputs.chromedriver-path }}
         run: python3 -B -m unittest discover -s tests -v
 
       - name: Audit starter site, docs & showcase in Headless Chrome CDP mode
         env:
+          QUIET_CHROME_NO_SANDBOX: "1"
           CHROME_BIN: ${{ steps.setup_chrome.outputs.chrome-path }}
           CHROMEDRIVER_BIN: ${{ steps.setup_chrome.outputs.chromedriver-path }}
         run: |
