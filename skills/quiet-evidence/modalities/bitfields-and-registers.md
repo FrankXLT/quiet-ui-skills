@@ -181,4 +181,4 @@ Before finalizing any register visual:
 - NIST Metrology & Units: [../rigor/metrology-and-nist-units.md](../rigor/metrology-and-nist-units.md)
 - Tables & Matrices Modality: [tables-and-matrices.md](tables-and-matrices.md)
 - Waveforms & Timing Modality: [waveforms-and-timing.md](waveforms-and-timing.md)
-- Delivery Mediums: [../../quiet-ui/SKILL.md](../../quiet-ui/SKILL.md)
+- Delivery Mediums: `quiet-ui` (pillar `SKILL.md`)

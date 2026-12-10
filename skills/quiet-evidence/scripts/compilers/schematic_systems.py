@@ -140,9 +140,9 @@ def compile_sequence(spec: dict[str, Any]) -> str:
         x2 = centers.get(str(msg.get("to")), left_margin + 120.0)
         kind = str(msg.get("kind", "sync")).lower()
         stroke = _TONE_COLOR.get(str(msg.get("tone", "focal" if kind == "sync" else "neutral")), "var(--text-primary)")
-        timing = str(msg.get("timing", ""))
-        if timing:
-            parts.append(halo_text(86.0, y + 4.0, timing, anchor="end", size=11.5, fill="var(--text-muted)", font="var(--font-mono)", halo=False))
+        step_span = str(msg.get("timing", ""))
+        if step_span:
+            parts.append(halo_text(86.0, y + 4.0, step_span, anchor="end", size=11.5, fill="var(--text-muted)", font="var(--font-mono)", halo=False))
         for aid in msg.get("active", []):
             if str(aid) in centers:
                 ax = centers[str(aid)]

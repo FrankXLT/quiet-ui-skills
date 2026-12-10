@@ -6,9 +6,17 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from audit_security_guards import sanitize_finding_text, validate_url_target
 from audit_workbench_probes import CDP_WORKBENCH_PROBES_JS, probe_workbench_1920  # noqa: F401
 
+_NAVBAR_SETTLE_SEC = 0.06
+_NAVBAR_RESIZE_SEC = 0.04
+_NAVBAR_SHIFT_TOL_PX = 1.0
+
 CDP_SVG_PROBES_JS = r"""
+const _SVG_GRAY_SPREAD = 22, _SVG_COLOR_BUCKET = 12, _SVG_DENSE_BAR_COUNT = 45;
+const _SVG_BAR_MIN_W_WIDE = 5.0, _SVG_BAR_MIN_W = 3.2;
+
 function isRectPathD(d) {
   const s = String(d || '').trim();
   return /^M/i.test(s) && /[Zz]\s*$/.test(s) && (s.match(/[CcSsQqTtAa]/g) || []).length <= 4;
@@ -61,16 +69,16 @@ function chromaticSeriesKey(str) {
   const m = s.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
   if (m) {
     const r = Number(m[1]), g = Number(m[2]), b = Number(m[3]);
-    if (Math.max(r, g, b) - Math.min(r, g, b) <= 22) return '';
-    return `${Math.round(r / 12)}-${Math.round(g / 12)}-${Math.round(b / 12)}`;
+    if (Math.max(r, g, b) - Math.min(r, g, b) <= _SVG_GRAY_SPREAD) return '';
+    return `${Math.round(r / _SVG_COLOR_BUCKET)}-${Math.round(g / _SVG_COLOR_BUCKET)}-${Math.round(b / _SVG_COLOR_BUCKET)}`;
   }
   const hx = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
   if (!hx) return '';
   let h = hx[1];
   if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
   const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
-  if (Math.max(r, g, b) - Math.min(r, g, b) <= 22) return '';
-  return `${Math.round(r / 12)}-${Math.round(g / 12)}-${Math.round(b / 12)}`;
+  if (Math.max(r, g, b) - Math.min(r, g, b) <= _SVG_GRAY_SPREAD) return '';
+  return `${Math.round(r / _SVG_COLOR_BUCKET)}-${Math.round(g / _SVG_COLOR_BUCKET)}-${Math.round(b / _SVG_COLOR_BUCKET)}`;
 }
 
 function hasCardLegendOrTable(svg, doc, win, box) {
@@ -101,6 +109,7 @@ function hasCardLegendOrTable(svg, doc, win, box) {
 }
 
 function auditSvgV922(svg, doc, win, ctxTag, sr, box) {
+  const _s = (v, n = 28) => (typeof _qeSanitize === 'function' ? _qeSanitize(v, n) : String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n));
   for (const t of svg.querySelectorAll('text')) {
     const cs = win.getComputedStyle(t);
     if (!isVis(t, cs)) continue;
@@ -109,7 +118,7 @@ function auditSvgV922(svg, doc, win, ctxTag, sr, box) {
     const r = t.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
     if (r.left < sr.left - 2 || r.right > sr.right + 2 || r.top < sr.top + 0.5 || r.bottom > sr.bottom + 2) {
-      pushErr(`[AXIS_LABEL_CLIPPED${ctxTag}] @${vw}px: SVG text '${raw.slice(0, 28)}' clips SVG bounds`);
+      pushErr(`[AXIS_LABEL_CLIPPED${ctxTag}] @${vw}px: SVG text '${_s(raw)}' clips SVG bounds`);
     }
   }
   if (!box || isNonBarSvg(svg)) return;
@@ -147,19 +156,20 @@ function auditSvgV922(svg, doc, win, ctxTag, sr, box) {
   if (seriesColors.size >= 2 && sr.width >= 140 && sr.height >= 80 && !hasCardLegendOrTable(svg, doc, win, box)) {
     pushErr(`[ORPHAN_SERIES_LEGEND${ctxTag}] @${vw}px: multi-series chart (${seriesColors.size} colors) has no visible on-card legend or table`);
   }
-  if (bars.length <= 45) return;
+  if (bars.length <= _SVG_DENSE_BAR_COUNT) return;
   const grounded = bars.filter((r) => Math.abs(r.bottom - box.yb) <= 8).length;
   if (yRows.size >= 4 && grounded * 2 < bars.length && bars.every((r) => r.height <= 16)) return;
   const widths = bars.map((r) => r.width).sort((a, b) => a - b);
   const medW = widths[Math.floor(widths.length / 2)];
   const xCols = new Set(bars.map((r) => Math.round(r.left * 2) / 2));
-  if (xCols.size > 45 && ((bw >= 420 && medW < 5.0) || medW < 3.2)) {
-    pushErr(`[BAR_HAIRLINE_DENSITY${ctxTag}] @${vw}px: dense bar chart renders ${xCols.size} columns with median width ${medW.toFixed(1)}px (< 5px)`);
+  if (xCols.size > _SVG_DENSE_BAR_COUNT && ((bw >= 420 && medW < _SVG_BAR_MIN_W_WIDE) || medW < _SVG_BAR_MIN_W)) {
+    pushErr(`[BAR_HAIRLINE_DENSITY${ctxTag}] @${vw}px: dense bar chart renders ${xCols.size} columns with median width ${medW.toFixed(1)}px (< ${_SVG_BAR_MIN_W_WIDE}px)`);
   }
 }
 """
 
 CDP_DOC_PROBES_JS = r"""
+const _OVERLAY_MIN_ALPHA = 0.92, _MAX_TEMPORAL_BTNS = 6, _PROSE_PANE_MIN_RATIO = 0.55;
 const EMOJI_CHROME_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 const UNBOUNDED_UNIT_RE = /\b(?:steps?|tokens?|calls?|events?|runs?|requests?|items?|ops?|msgs?)\b/i;
 const UNBOUNDED_MAG_RE = /\d+(?:\.\d+)?\s*(?:k|M|B)\b/;
@@ -167,6 +177,7 @@ const BOUND_LABEL_RE = /(?:%|\/|\b(?:ceiling|limit|quota|budget|capacity|thresho
 const WINDOW_BTN_RE = /^(?:\d+\s*[hdwmy]|today|all(?:\s+time)?|mtd|qtd|ytd|last\s+\d+\s*[hdwmy]?|this\s+(?:week|month|quarter|year)|past\s+\d+\s*[hdwmy]?|hourly|daily|weekly|monthly|rolling|cal(?:endar)?)$/i;
 
 function auditDocV922(doc, win, ctxTag) {
+  const _s = (v, n = 28) => (typeof _qeSanitize === 'function' ? _qeSanitize(v, n) : String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n));
   for (const ov of doc.querySelectorAll('.va-side-rail[data-open="true"], .va-side-rail.is-open, dialog[open], [role="dialog"], [aria-modal="true"], .va-preset-popover[data-open="true"], .va-preset-popover:is(:popover-open, .\\:popover-open), .va-popover:is(:popover-open, .\\:popover-open), [role="menu"]')) {
     const cs = win.getComputedStyle(ov);
     if (!isVis(ov, cs) || ov.hasAttribute('hidden')) continue;
@@ -174,9 +185,9 @@ function auditDocV922(doc, win, ctxTag) {
     const orr = ov.getBoundingClientRect();
     if (orr.width < 24 || orr.height < 24) continue;
     const a = parseAlphaColor(cs.backgroundColor);
-    if (a < 0.92) {
-      const cls = String(ov.getAttribute('class') || ov.tagName).trim().slice(0, 28);
-      pushErr(`[TRANSPARENT_OVERLAY${ctxTag}] @${vw}px: overlay '${cls}' background alpha ${a.toFixed(2)} < 0.92`);
+    if (a < _OVERLAY_MIN_ALPHA) {
+      const cls = _s(ov.getAttribute('class') || ov.tagName);
+      pushErr(`[TRANSPARENT_OVERLAY${ctxTag}] @${vw}px: overlay '${cls}' background alpha ${a.toFixed(2)} < ${_OVERLAY_MIN_ALPHA}`);
     }
   }
 
@@ -189,8 +200,8 @@ function auditDocV922(doc, win, ctxTag) {
       const inWinGrp = !!btn.closest('[data-tb-group="window"], [data-window-group]');
       if (inWinGrp || btn.hasAttribute('data-window') || btn.hasAttribute('data-period') || WINDOW_BTN_RE.test(txt)) tCount += 1;
     }
-    if (tCount > 6) {
-      pushErr(`[TOOLBAR_CONTROL_SPRAWL${ctxTag}] @${vw}px: toolbar renders ${tCount} (>6) temporal buttons instead of consolidated stepper/popover`);
+    if (tCount > _MAX_TEMPORAL_BTNS) {
+      pushErr(`[TOOLBAR_CONTROL_SPRAWL${ctxTag}] @${vw}px: toolbar renders ${tCount} (>${_MAX_TEMPORAL_BTNS}) temporal buttons instead of consolidated stepper/popover`);
     }
   }
 
@@ -203,7 +214,7 @@ function auditDocV922(doc, win, ctxTag) {
     if (!valTxt || /[%/]/.test(valTxt)) continue;
     const cardTxt = (card.textContent || '').trim();
     if ((UNBOUNDED_UNIT_RE.test(valTxt) || UNBOUNDED_MAG_RE.test(valTxt)) && !BOUND_LABEL_RE.test(cardTxt)) {
-      pushErr(`[FAKE_UNBOUNDED_GAUGE${ctxTag}] @${vw}px: .va-kpi-gauge-card '${valTxt.slice(0, 28)}' renders progress track without ceiling/limit/fraction`);
+      pushErr(`[FAKE_UNBOUNDED_GAUGE${ctxTag}] @${vw}px: .va-kpi-gauge-card '${_s(valTxt)}' renders progress track without ceiling/limit/fraction`);
     }
   }
 
@@ -215,7 +226,7 @@ function auditDocV922(doc, win, ctxTag) {
     const txt = (clone.textContent || '').replace(/\s+/g, ' ').trim();
     const em = txt.match(EMOJI_CHROME_RE);
     if (em) {
-      pushErr(`[EMOJI_IN_CHROME${ctxTag}] @${vw}px: interactive chrome '${txt.slice(0, 28)}' contains pictographic emoji '${em[0]}'`);
+      pushErr(`[EMOJI_IN_CHROME${ctxTag}] @${vw}px: interactive chrome '${_s(txt)}' contains pictographic emoji '${_s(em[0])}'`);
     }
   }
 
@@ -224,7 +235,7 @@ function auditDocV922(doc, win, ctxTag) {
     if (!isVis(pane, cs)) continue;
     const ox = cs.overflowX;
     if (ox === 'auto' || ox === 'scroll') continue;
-    const paneCls = String(pane.getAttribute('class') || '');
+    const paneCls = _s(pane.getAttribute('class') || '');
     if ((ox === 'hidden' || ox === 'clip') && pane.scrollWidth > pane.clientWidth + 2) {
       pushErr(`[PANE_CONTROL_CLIPPED${ctxTag}] @${vw}px: pane container '${paneCls}' clips horizontal controls (${pane.scrollWidth} > ${pane.clientWidth})`);
       continue;
@@ -255,7 +266,7 @@ function auditDocV922(doc, win, ctxTag) {
       const cr = child.getBoundingClientRect();
       if (cr.right > clipRight + 1.5 || cr.left < clipLeft - 1.5) {
         const clsStr = String(child.getAttribute('class') || '');
-        const label = (child.textContent || child.getAttribute('aria-label') || clsStr).trim().slice(0, 24);
+        const label = _s(child.textContent || child.getAttribute('aria-label') || clsStr, 24);
         pushErr(`[PANE_CONTROL_CLIPPED${ctxTag}] @${vw}px: control '${label}' clipped outside non-scrollable container`);
       }
     }
@@ -319,8 +330,8 @@ function auditDocV922(doc, win, ctxTag) {
         const sr = ch.getBoundingClientRect();
         return sr.width > 40 && (sr.left >= pr.right - 8 || pr.left >= sr.right - 8);
       });
-      if (hasSideSib && pr.width < cr.width * 0.55 - 1.5) {
-        pushErr(`[PROSE_PANE_CRAMPED${ctxTag}] @${vw}px: primary prose pane width ${pr.width.toFixed(0)}px < 55% of ${cr.width.toFixed(0)}px split container`);
+      if (hasSideSib && pr.width < cr.width * _PROSE_PANE_MIN_RATIO - 1.5) {
+        pushErr(`[PROSE_PANE_CRAMPED${ctxTag}] @${vw}px: primary prose pane width ${pr.width.toFixed(0)}px < ${Math.round(_PROSE_PANE_MIN_RATIO * 100)}% of ${cr.width.toFixed(0)}px split container`);
       }
     }
   }
@@ -393,18 +404,25 @@ return true;
 """
 
 
-def probe_navbar_shift(driver: Any, url: str, theme: str, vw: int) -> list[str]:
+def probe_navbar_shift(driver: Any, url: str, theme: str, vw: int, *, allow_remote_url: bool = False) -> list[str]:
     """Click safe header [role=tab] controls and assert brand/tablist anchor left shifts <= 1px."""
+    if url.lower().startswith(("http://", "https://")):
+        try:
+            url = validate_url_target(url, allow_remote=allow_remote_url)
+        except ValueError as exc:
+            return [f"[FETCH_ERROR] {sanitize_finding_text(exc, 200)}"]
     snap = driver.execute_script(_NAVBAR_SNAP_JS)
     if not snap or snap.get("count", 0) < 2:
         return []
     errs: list[str] = []
     orig_idx = int(snap["origIdx"])
+    safe_url = sanitize_finding_text(url, 200)
+    safe_theme = sanitize_finding_text(theme, 32)
     try:
         for i in range(int(snap["count"])):
             if not driver.execute_script(_NAVBAR_CLICK_JS, i):
                 continue
-            time.sleep(0.06)
+            time.sleep(_NAVBAR_SETTLE_SEC)
             cur = driver.execute_script(_NAVBAR_SNAP_JS)
             if not cur:
                 continue
@@ -415,13 +433,14 @@ def probe_navbar_shift(driver: Any, url: str, theme: str, vw: int) -> list[str]:
             for ti, (b0, b1) in enumerate(zip(snap.get("tabLefts", ()), cur.get("tabLefts", ()))):
                 checks.append((f"tab#{ti}", b0, b1))
             for name, v0, v1 in checks:
-                if v0 is not None and v1 is not None and abs(float(v1) - float(v0)) > 1.0:
+                if v0 is not None and v1 is not None and abs(float(v1) - float(v0)) > _NAVBAR_SHIFT_TOL_PX:
                     dx = abs(float(v1) - float(v0))
-                    errs.append(f"[{url} theme={theme}] [NAVBAR_SHIFT] @{vw}px: header {name} shifted {dx:.1f}px (> 1px) clicking tab#{i}")
+                    msg = sanitize_finding_text(f"[NAVBAR_SHIFT] @{vw}px: header {name} shifted {dx:.1f}px (> {_NAVBAR_SHIFT_TOL_PX:g}px) clicking tab#{i}", 240)
+                    errs.append(f"[{safe_url} theme={safe_theme}] {msg}")
                     break
             if errs:
                 break
     finally:
         driver.execute_script(_NAVBAR_CLICK_JS, orig_idx)
-        time.sleep(0.04)
+        time.sleep(_NAVBAR_RESIZE_SEC)
     return errs

@@ -1,4 +1,4 @@
-# Quiet User Interface Skills (v9.9.1)
+# Quiet User Interface Skills (v9.9.2)
 
 [![Quiet UI CI](https://github.com/FrankXLT/quiet-ui-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/FrankXLT/quiet-ui-skills/actions/workflows/ci.yml)
 [![Core Engine: Apache 2.0](https://img.shields.io/badge/Core%20Engine-Apache%202.0-blue.svg)](LICENSE)
@@ -7,7 +7,7 @@
 
 **Quiet User Interface Skills** is a zero-dependency design system, deterministic chart and schematic compiler, plain-language communication framework, and reusable three-route project-site shell for developers and AI coding agents.
 
-![Quiet User Interface Skills v9.9.1 — Calm Interfaces, Exact Charts & Plain-Language Docs](docs/assets/quiet-ui-social.png)
+![Quiet User Interface Skills v9.9.2 — Calm Interfaces, Exact Charts & Plain-Language Docs](docs/assets/quiet-ui-social.png)
 
 ---
 
@@ -30,9 +30,9 @@ Explore Quiet User Interface Skills online at [**https://FrankXLT.github.io/quie
 ## What Quiet User Interface Skills Solves
 
 - **Calm, zero-clutter screens across 4 themes ([`quiet-ui`](skills/quiet-ui/SKILL.md)):** Replaces ad-hoc styling with clear reading widths, **Schema-Bound Form Binding** (`.va-schema-form` + `<output>`), physical control scoping, resilient empty states, an `11px` legibility floor, a strict **Anti-Retrofit Rule** (never remodel existing or end-user views into `Plot | Table | JSON` cards unless explicitly asked), and one shared token stylesheet ([`tokens/quiet-ui-tokens.css`](tokens/quiet-ui-tokens.css)) across **Pure White** (`white`), **Warm Paper** (`paper`), **Dark Paper** (`dark-paper`), and **Dark** (`dark`).
-- **Exact, calibrated SVG & ECharts visuals ([`quiet-evidence`](skills/quiet-evidence/SKILL.md)):** Stops AI agents from guessing SVG coordinates freehand. Structured JSON compiles deterministically into `1–2–5` scaled charts, waveforms, hardware bitfields, US hex maps, slopegraphs, and clean-room systems diagrams—defaulting to a **Zero-Chrome End-User Default** (`backing_ui="none"`, optional `--backing-ui table` clean toggle, or `--backing-ui tabs` reserved for reference Studio/Component Library/developer portals) paired with dormant **Format-Agnostic Dev X-Ray** (`?quiet_inspect=1`, `Alt+Shift+I`, or Studio `X-Ray` supporting `dto`, `table`, `markdown`, `form`, and `solver` with on-demand 4-fact receipts and `Copy Backing`).
+- **Exact, calibrated SVG & ECharts visuals ([`quiet-evidence`](skills/quiet-evidence/SKILL.md)):** Stops AI agents from guessing SVG coordinates freehand. Structured JSON compiles deterministically into `1–2–5` scaled charts, waveforms, hardware bitfields (`bitfield_compiler.py`: `register_width_bits` `1..128`, `<= 128` fields, optional `redact_values`), US hex maps, slopegraphs, and clean-room systems diagrams via `compute_math_ast` (`math_eval.py`)—defaulting to a **Zero-Chrome End-User Default** (`backing_ui="none"`, optional `--backing-ui table` clean toggle, or `--backing-ui tabs` reserved for reference Studio/Component Library/developer portals) paired with dormant **Format-Agnostic Dev X-Ray** (`?quiet_inspect=1`, `Alt+Shift+I`, or Studio `X-Ray` supporting `dto`, `table`, `markdown`, `form`, and `solver` with on-demand 4-fact receipts and `Copy Backing`). JS runtime bundles expose `window.QuietEvidence.destroy()` / `window.destroyQuietEvidence()` teardown and `<= 100,000`-point finite series bounds.
 - **Plain-language framing with conserved numbers ([`quiet-bridge`](skills/quiet-bridge/SKILL.md)):** Explains the same verified facts clearly for executive summaries, engineering deep-dives, and hands-on operator guides so sample counts, units, limits, and timestamps stay identical across every screen and printout.
-- **Automated layout, contrast, drift & behavioral WF-11 wiring gates (`audit_quiet_html.py` / `audit_wiring_contract.py`):** Scans HTML, CSS, and JS offline—plus optional live Headless Chrome sweeps across `390px`, `820px`, and `1440px`—to catch `!important` overrides, sub-`11px` text, clipped SVG labels, unlabeled controls, dead-end zero states, raw color drift (`--strict-drift`, persisted in `.quiet-ui.md`), `hidden="until-found"` border leaks, and noop controls (`--wiring`, passing cleanly with zero errors/warnings on `backing_ui="none"` screens; 3-stop DOM panel checks apply only when `data-backing-ui="tabs"` is explicitly enabled).
+- **Automated layout, contrast, drift & behavioral WF-11 wiring gates (`audit_quiet_html.py` / `audit_wiring_contract.py`):** Scans HTML, CSS, and JS offline—plus optional live Headless Chrome sweeps across `390px`, `820px`, and `1440px`—to catch `!important` overrides, sub-`11px` text, clipped SVG labels, unlabeled controls, dead-end zero states, raw color drift (`--strict-drift`, persisted in `.quiet-ui.md`), `hidden="until-found"` border leaks, and noop controls (`--wiring`, passing cleanly with zero errors/warnings on `backing_ui="none"` screens; 3-stop DOM panel checks apply only when `data-backing-ui="tabs"` is explicitly enabled). Both auditors default to local files and loopback hosts (`--allow-remote-url` opt-in for remote targets), keep the OS Chrome sandbox enabled by default (`--no-chrome-sandbox` / `QUIET_CHROME_NO_SANDBOX=1` opt-in), and enforce 15s/10s timeouts + bounded DOM scans (`audit_security_guards.py`).
 
 ---
 
@@ -108,17 +108,18 @@ python3 -B scripts/serve_showcase.py --port 8788
 ```text
 quiet-ui-skills/
 ├── AGENTS.md / docs/WORKFLOWS.md      # Agent build contracts & WF-01..WF-11 workflows
-├── plugin.json / install.sh           # Native Antigravity plugin (v9.9.1) & cross-agent installer
+├── plugin.json / install.sh           # Native Antigravity plugin (v9.9.2) & cross-agent installer
+├── llms.txt                           # Root index (mirrored solely to docs/llms.txt; no skills/quiet-ui/llms.txt)
 ├── quiet-ui-showcase.html             # Standalone 26-view interactive studio
 ├── tokens/quiet-ui-tokens.css         # Canonical 4-theme CSS design tokens (MIT)
 ├── skills/
-│   ├── quiet-ui/                      # Pillar 1: 7 mediums, foundation guides, audit_quiet_html.py & WF-11 wiring gates
+│   ├── quiet-ui/                      # Pillar 1: 7 mediums, foundation guides, audit_quiet_html.py, audit_security_guards.py & WF-11
 │   ├── quiet-evidence/                # Pillar 2: Calibrated compilers, CJK-safe QuietSvgLayout, Zero-Chrome default & Dev X-Ray
 │   └── quiet-bridge/                  # Pillar 3: Audience lenses, tempos & review protocols
 ├── customizations/                    # MIT brand-starter, personal-starter & project-site-starter
 ├── src/                               # CSS layers, JS runtime, 26-view generators & OAW site_shell
 ├── scripts/                           # build_all.py, build_social_preview.py, serve_showcase.py
-├── docs/                              # Published hub (index.html, demo/, docs/, bench/, assets/)
+├── docs/                              # Published hub (index.html, demo/, docs/, bench/, assets/, llms.txt)
 └── tests/                             # Zero-dep stdlib, corpora, hygiene & optional Chrome CDP gates
 ```
 
@@ -126,7 +127,7 @@ quiet-ui-skills/
 
 ## Licensing Boundary & Search Topics
 
-- **Core Engine (`Apache-2.0`, [`LICENSE`](LICENSE)):** Covers `plugin.json`, `skills/quiet-ui/`, `skills/quiet-evidence/`, `skills/quiet-bridge/`, deterministic compilers, layout auditors, and site builders ([`NOTICE`](NOTICE), [`TRADEMARKS.md`](TRADEMARKS.md)). All runtime code is 100% first-party with zero third-party dependencies ([`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)).
+- **Core Engine (`Apache-2.0`, [`LICENSE`](LICENSE)):** Covers `plugin.json`, `skills/quiet-ui/`, `skills/quiet-evidence/`, `skills/quiet-bridge/` (all 3 `SKILL.md` manifests declare `license: Apache-2.0` + `compatibility:`), deterministic compilers, layout auditors, and site builders ([`NOTICE`](NOTICE), [`TRADEMARKS.md`](TRADEMARKS.md)). All runtime code is 100% first-party with zero third-party dependencies ([`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)).
 - **Tokens, Customizations & Generated Output (`MIT`, [`customizations/LICENSE`](customizations/LICENSE)):** Covers `tokens/quiet-ui-tokens.css`, everything inside `customizations/`, and **100% of HTML, CSS, JS, SVG, and PNG deliverables** you generate—yours to ship commercially with zero `NOTICE` or attribution obligations.
 
 **GitHub Topics:** `design-system` · `agent-skills` · `ai-coding-agents` · `css-tokens` · `svg-charts` · `echarts` · `data-visualization` · `accessibility` · `wcag` · `static-site-generator` · `documentation-generator` · `zero-dependencies` · `quiet-ui`

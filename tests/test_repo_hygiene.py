@@ -89,7 +89,7 @@ LAYERED_TOKEN_CSS = (
     "docs/styles/tokens.layered.css",
     "customizations/project-site-starter/site/styles/tokens.layered.css",
 )
-LLMS_MIRRORS = ("llms.txt", "docs/llms.txt", "skills/quiet-ui/llms.txt")
+LLMS_MIRRORS = ("llms.txt", "docs/llms.txt")
 FORBIDDEN_EMOJIS = ("✨", "⚡", "☀", "🛡", "●", "&#10024;", "🚀", "💡", "🔥", "⚠️", "❌", "✅")
 FORBIDDEN_META_STRINGS = (
     "EXPECTED TICK", "PROPORTIONAL BARS", "QUIET COCKPIT GATE", "FROSTED HUD", "CREASE-AWARE",
@@ -217,6 +217,7 @@ class TestRepoHygiene(unittest.TestCase):
                 tok_paths.append(rel)
         tok_hashes = {p: _sha256(REPO_ROOT / p) for p in tok_paths}
         self.assertEqual(len(set(tok_hashes.values())), 1, f"Token mismatch: {tok_hashes}")
+        self.assertFalse((REPO_ROOT / "skills" / "quiet-ui" / "llms.txt").exists())
         llms_hashes = {p: _sha256(REPO_ROOT / p) for p in LLMS_MIRRORS}
         self.assertEqual(len(set(llms_hashes.values())), 1, f"llms.txt mismatch: {llms_hashes}")
         self.assertEqual(build_all_main(["--check"]), 0)
@@ -324,6 +325,33 @@ class TestRepoHygiene(unittest.TestCase):
             if "53" not in (REPO_ROOT / doc_rel).read_text(encoding="utf-8"):
                 errs.append(f"{doc_rel}: missing 53 specimen count sync")
         self.assertEqual(errs, [], "Docs contract failures:\n" + "\n".join(errs))
+
+    def test_v992_skill_hygiene(self) -> None:
+        """Verify v9.9.2 SKILL.md frontmatter metadata and forbid ../../ or <-> in skills/**/*.md."""
+        errs: list[str] = []
+        skill_mds = sorted((REPO_ROOT / "skills").glob("*/SKILL.md"))
+        self.assertEqual(len(skill_mds), 3, f"Expected 3 SKILL.md files, found {len(skill_mds)}")
+        for skill_md in skill_mds:
+            rel = skill_md.relative_to(REPO_ROOT).as_posix()
+            txt = skill_md.read_text(encoding="utf-8")
+            fm_m = re.match(r"^---\s*\n(.*?)\n---", txt, flags=re.S)
+            if not fm_m:
+                errs.append(f"{rel}: missing YAML frontmatter")
+                continue
+            fm = fm_m.group(1)
+            if not re.search(r"^license:\s*Apache-2\.0\s*$", fm, flags=re.M):
+                errs.append(f"{rel}: frontmatter missing 'license: Apache-2.0'")
+            if not re.search(r"^compatibility:\s*(?:\S.*|\n\s+\S.*)", fm, flags=re.M):
+                errs.append(f"{rel}: frontmatter missing 'compatibility:'")
+
+        for md in sorted((REPO_ROOT / "skills").rglob("*.md")):
+            rel = md.relative_to(REPO_ROOT).as_posix()
+            txt = md.read_text(encoding="utf-8", errors="ignore")
+            if "../.." in txt:
+                errs.append(f"{rel}: contains '../../' relative path")
+            if "<->" in txt:
+                errs.append(f"{rel}: contains bare '<->' arrow")
+        self.assertEqual(errs, [], "v9.9.2 skill hygiene failures:\n" + "\n".join(errs))
 
     def test_starter_customizations_and_immutability_gate(self) -> None:
         verifier = REPO_ROOT / "customizations" / "scripts" / "verify_customization.py"

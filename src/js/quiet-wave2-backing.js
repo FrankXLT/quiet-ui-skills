@@ -172,26 +172,50 @@
     });
   }
 
+  function validateSeries(series, label) {
+    if (global.QuietEvidence && typeof global.QuietEvidence.validateSeries === 'function') {
+      return global.QuietEvidence.validateSeries(series, label, 100000);
+    }
+    if (series === undefined || series === null) return [];
+    var name = label || 'series';
+    if (!Array.isArray(series)) throw new TypeError(name + ' must be an array');
+    if (series.length > 100000) throw new RangeError(name + ' exceeds max length of 100000');
+    var out = new Array(series.length);
+    for (var i = 0; i < series.length; i += 1) {
+      var v = series[i];
+      if (v === null || v === undefined || typeof v === 'boolean' || typeof v === 'symbol' || (typeof v === 'string' && v.trim() === '')) {
+        throw new RangeError(name + '[' + i + '] is not a finite number');
+      }
+      var n = Number(v);
+      if (!Number.isFinite(n)) throw new RangeError(name + '[' + i + '] is not a finite number');
+      out[i] = n;
+    }
+    return out;
+  }
+
   function syncV26SchemaOutputs(root, params, cap) {
+    var p = params || {};
+    validateSeries(p.seriesA, 'seriesA');
+    var sB = validateSeries(p.seriesB, 'seriesB');
+    if (p.seriesC !== undefined && p.seriesC !== null) validateSeries(p.seriesC, 'seriesC');
     if (!root || !root.querySelectorAll) return;
-    var crossTxt = params.crossoverMonth !== null && params.crossoverMonth !== undefined ? 'Month ' + params.crossoverMonth : 'No crossover';
-    var sB = Array.isArray(params.seriesB) ? params.seriesB : [];
+    var crossTxt = p.crossoverMonth !== null && p.crossoverMonth !== undefined ? 'Month ' + p.crossoverMonth : 'No crossover';
     var totB = sB.length > 36 ? '$' + Number(sB[36]).toFixed(2) + 'M' : undefined;
-    var runwayTxt = String(params.runway !== undefined ? params.runway : 24) + ' mo';
-    var runwayBTxt = params.runwayB !== undefined ? String(params.runwayB) + ' mo' : undefined;
+    var runwayTxt = String(p.runway !== undefined ? p.runway : 24) + ' mo';
+    var runwayBTxt = p.runwayB !== undefined ? String(p.runwayB) + ' mo' : undefined;
     var savingsTxt;
-    if (params.savings !== undefined && params.savings !== '') {
-      savingsTxt = typeof params.savings === 'number'
-        ? (params.savings >= 0 ? 'Saves $' + params.savings.toFixed(2) + 'M vs PayGo' : 'Costs +$' + Math.abs(params.savings).toFixed(2) + 'M vs PayGo')
-        : String(params.savings);
+    if (p.savings !== undefined && p.savings !== '') {
+      savingsTxt = typeof p.savings === 'number'
+        ? (p.savings >= 0 ? 'Saves $' + p.savings.toFixed(2) + 'M vs PayGo' : 'Costs +$' + Math.abs(p.savings).toFixed(2) + 'M vs PayGo')
+        : String(p.savings);
     }
     var map = {
       crossover_month: crossTxt,
       crossover: crossTxt,
-      winner: String(params.winner || ''),
-      gate_state: String(params.gateState || ''),
-      growth_pct: String(params.growth !== undefined ? params.growth : 25) + '%',
-      commit_pct: String(params.commit !== undefined ? params.commit : 60) + '%',
+      winner: String(p.winner || ''),
+      gate_state: String(p.gateState || ''),
+      growth_pct: String(p.growth !== undefined ? p.growth : 25) + '%',
+      commit_pct: String(p.commit !== undefined ? p.commit : 60) + '%',
       runway_floor_mo: runwayTxt,
       runway_b_mo: runwayBTxt,
       runway_b: runwayBTxt,
@@ -225,9 +249,9 @@
     var runway = p.runway !== undefined ? Number(p.runway) : 24;
     var growth = p.growth !== undefined ? Number(p.growth) : 25;
     var commit = p.commit !== undefined ? Number(p.commit) : 60;
-    var sA = Array.isArray(p.seriesA) ? p.seriesA : [];
-    var sB = Array.isArray(p.seriesB) ? p.seriesB : [];
-    var sC = Array.isArray(p.seriesC) ? p.seriesC : [];
+    var sA = validateSeries(p.seriesA, 'seriesA');
+    var sB = validateSeries(p.seriesB, 'seriesB');
+    var sC = p.seriesC !== undefined && p.seriesC !== null ? validateSeries(p.seriesC, 'seriesC') : [];
     var isS53 = card.getAttribute('data-qe-card') === 's53-trade-space';
     var months = runway <= 0 ? [] : (runway < 12 ? [0, 3, 6, 9, 12] : [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36]);
     var rows = months.map(function (m) {

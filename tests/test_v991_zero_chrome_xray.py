@@ -214,10 +214,10 @@ if (c.win.QuietInspect.isActive() !== true) throw new Error('authenticated paren
         self.assertEqual(view_total, 26, f"Expected 26 Studio views, found {view_total}")
         spec_cnt = len(re.findall(r'<article\b[^>]*class="[^"]*\bqe-specimen\b', (REPO_ROOT / "docs/bench/evidence-bench.html").read_text(encoding="utf-8")))
         self.assertEqual(spec_cnt, 53, f"Expected 53 bench specimens, found {spec_cnt}")
-        self.assertEqual(json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8")).get("version"), "9.9.1")
-        for doc_rel in ("README.md", "docs/WORKFLOWS.md", "skills/quiet-ui/SKILL.md", "skills/quiet-evidence/SKILL.md", "skills/quiet-bridge/SKILL.md", "skills/quiet-ui/llms.txt"):
+        self.assertEqual(json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8")).get("version"), "9.9.2")
+        for doc_rel in ("README.md", "docs/WORKFLOWS.md", "skills/quiet-ui/SKILL.md", "skills/quiet-evidence/SKILL.md", "skills/quiet-bridge/SKILL.md", "llms.txt"):
             txt = (REPO_ROOT / doc_rel).read_text(encoding="utf-8")
-            self.assertIn("9.9.1", txt, f"{doc_rel} missing 9.9.1")
+            self.assertIn("9.9.2", txt, f"{doc_rel} missing 9.9.2")
             self.assertIn("Anti-Retrofit", txt, f"{doc_rel} missing Anti-Retrofit guardrail")
 
 

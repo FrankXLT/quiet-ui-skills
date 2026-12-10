@@ -25,6 +25,7 @@ WAVE35_PROBES_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_wave3
 WIRING_STATIC_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_wiring_static.py"
 WIRING_CDP_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_wiring_cdp.py"
 WIRING_CONTRACT_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_wiring_contract.py"
+SECURITY_GUARDS_SRC = REPO_ROOT / "skills" / "quiet-ui" / "scripts" / "audit_security_guards.py"
 COMPILER_SRC = REPO_ROOT / "skills" / "quiet-evidence" / "scripts" / "compile_evidence.py"
 
 VALID_HTML = """<!DOCTYPE html>
@@ -72,6 +73,7 @@ class TestPortableAuditor(unittest.TestCase):
         shutil.copy2(WIRING_STATIC_SRC, self.tmp_dir / "audit_wiring_static.py")
         shutil.copy2(WIRING_CDP_SRC, self.tmp_dir / "audit_wiring_cdp.py")
         shutil.copy2(WIRING_CONTRACT_SRC, self.tmp_dir / "audit_wiring_contract.py")
+        shutil.copy2(SECURITY_GUARDS_SRC, self.tmp_dir / "audit_security_guards.py")
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

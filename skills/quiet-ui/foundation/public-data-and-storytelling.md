@@ -29,7 +29,7 @@ Guidelines for turning empirical civic, policy, demographic, and scientific data
 
 ---
 
-## 2. Takeaway Figure Controls & v9.9.1 Zero-Chrome Backing (`none | table | tabs`)
+## 2. Takeaway Figure Controls & v9.9.2 Zero-Chrome Backing (`none | table | tabs`)
 
 Every civic or research figure follows a clean 4-part vertical cadence (**1. Finding Headline `.qe-fig-title`** -> **2. Metric, Unit & Window `.qe-takeaway-subtitle`** -> **3. Direct Visual (plus optional Table / JSON panels when enabled)** -> **4. Plain-English Footer `.qe-takeaway-footer`**), defaulting to **`backing_ui="none"`** (zero visible tabs/receipts, headless `qe-export-payload` + dormant Dev X-Ray `?quiet_inspect=1` / `Alt+Shift+I`):
 

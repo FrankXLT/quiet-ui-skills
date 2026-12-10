@@ -38,7 +38,7 @@ TOKEN_MIRRORS: tuple[str, ...] = (
     "customizations/project-site-starter/styles/quiet-ui-tokens.css",
     "docs/styles/quiet-ui-tokens.css",
 )
-LLMS_MIRRORS: tuple[str, ...] = ("docs/llms.txt", "skills/quiet-ui/llms.txt")
+LLMS_MIRRORS: tuple[str, ...] = ("docs/llms.txt",)
 EVIDENCE_CSS_PARTS: tuple[str, ...] = (
     "src/css/00-layers-and-reset.css",
     "src/css/01-stage-and-containers.css",
@@ -77,6 +77,7 @@ def _render_evidence_bundle_css() -> str:
 
 def _render_evidence_bundle_js() -> str:
     js_files = (
+        "src/js/quiet-evidence-lifecycle.js",
         "src/js/evidence-runtime.js",
         "src/js/quiet-svg-chart-layout.js",
         "src/js/quiet-time-binning.js",

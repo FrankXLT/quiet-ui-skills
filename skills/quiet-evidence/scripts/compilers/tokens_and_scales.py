@@ -25,7 +25,7 @@ _GREEK_KEYS = sorted(_GREEK_MAP, key=len, reverse=True)
 _GREEK_RE = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(k) for k in _GREEK_KEYS) + r")(?![A-Za-z0-9])")
 _SCI_RE = re.compile(r"\b(\d+(?:\.\d+)?)[eE]([+-]?\d+)\b")
 _POW_RE = re.compile(r"\^\(?(-?\d+(?:\.\d+)?)\)?")
-_SUB_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])((?:p̂|X̄|R̄|[A-Za-z0-9σΔΛαβγθωλφŷτμµη]){1,8})_([A-Za-z0-9]{1,8})(?![A-Za-z0-9_])")
+_SUB_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])((?:p\u0302|X\u0304|R\u0304|[A-Za-z0-9σΔΛαβγθωλφŷτμµη]{1,8}))_([A-Za-z0-9]{1,8})(?![A-Za-z0-9_])")
 
 SI_PREFIXES: tuple[tuple[int, str], ...] = (
     (-15, "f"), (-12, "p"), (-9, "n"), (-6, "µ"), (-3, "m"),

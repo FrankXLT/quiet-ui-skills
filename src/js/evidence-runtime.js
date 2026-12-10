@@ -9,7 +9,127 @@
 (function (window, document) {
   'use strict';
 
-  var termsBound = false;
+  var docBound = false;
+  var ecoBound = false;
+  var destroyHookRegistered = false;
+  var localController = null;
+  var alive = true;
+  var boundScopes = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var boundCopyBtns = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var trackedScopeEls = new Set();
+  var trackedCopyBtns = new Set();
+  var activeTimers = new Set();
+
+  function getQuietEvidence() {
+    var qe = window.QuietEvidence;
+    return (qe && typeof qe === 'object') ? qe : null;
+  }
+
+  function acquireSignal() {
+    var qe = getQuietEvidence();
+    if (qe && typeof qe.getSignal === 'function') {
+      var sig = qe.getSignal('evidence-runtime');
+      if (sig && !sig.aborted) return sig;
+    }
+    if (localController && localController.signal && !localController.signal.aborted) {
+      return localController.signal;
+    }
+    if (typeof AbortController === 'function') {
+      localController = new AbortController();
+      if (qe && typeof qe.registerController === 'function') {
+        qe.registerController(localController);
+      }
+      return localController.signal;
+    }
+    return undefined;
+  }
+
+  function listenerOpts(sig, capture) {
+    if (sig && capture) return { signal: sig, capture: true };
+    if (sig) return { signal: sig };
+    return capture ? true : false;
+  }
+
+  function scheduleTimer(fn, delay) {
+    var id = window.setTimeout(function () {
+      activeTimers.delete(id);
+      fn();
+    }, delay);
+    activeTimers.add(id);
+    return id;
+  }
+
+  function isElementBound(el, weakSet, attrName) {
+    if (!el) return true;
+    if (weakSet && weakSet.has(el)) return true;
+    var qe = getQuietEvidence();
+    if (qe && typeof qe.isMounted === 'function' && qe.isMounted(el, attrName)) return true;
+    if (attrName && el.getAttribute && el.getAttribute(attrName) === '1') return true;
+    return false;
+  }
+
+  function markElementBound(el, weakSet, attrName, trackedSet) {
+    if (!el) return false;
+    if (weakSet && weakSet.has(el)) return false;
+    var qe = getQuietEvidence();
+    if (qe && typeof qe.markMounted === 'function') {
+      if (!qe.markMounted(el, attrName)) return false;
+    } else if (attrName && el.setAttribute) {
+      if (el.getAttribute && el.getAttribute(attrName) === '1') return false;
+      el.setAttribute(attrName, '1');
+    }
+    if (weakSet) weakSet.add(el);
+    if (trackedSet) trackedSet.add(typeof WeakRef === 'function' ? new WeakRef(el) : el);
+    return true;
+  }
+
+  function cleanupRuntime() {
+    alive = false;
+    docBound = false;
+    ecoBound = false;
+    destroyHookRegistered = false;
+    if (localController) {
+      try { localController.abort(); } catch (_err) {}
+      localController = null;
+    }
+    activeTimers.forEach(function (id) {
+      try { window.clearTimeout(id); } catch (_err) {}
+    });
+    activeTimers.clear();
+    trackedScopeEls.forEach(function (ref) {
+      try {
+        var el = (ref && typeof ref.deref === 'function') ? ref.deref() : ref;
+        if (el && el.removeAttribute) el.removeAttribute('data-qe-scope-bound');
+        if (el && el.dataset) delete el.dataset.qeScopeBound;
+      } catch (_err) {}
+    });
+    trackedScopeEls.clear();
+    trackedCopyBtns.forEach(function (ref) {
+      try {
+        var btn = (ref && typeof ref.deref === 'function') ? ref.deref() : ref;
+        if (btn && btn.removeAttribute) btn.removeAttribute('data-qe-copy-bound');
+      } catch (_err) {}
+    });
+    trackedCopyBtns.clear();
+    if (typeof WeakSet === 'function') {
+      boundScopes = new WeakSet();
+      boundCopyBtns = new WeakSet();
+    }
+    if (document && document.documentElement && document.documentElement.dataset) {
+      delete document.documentElement.dataset.qeEcoFallback;
+    }
+  }
+
+  function ensureLifecycle() {
+    alive = true;
+    var qe = getQuietEvidence();
+    var sig = acquireSignal();
+    if (qe && typeof qe.onDestroy === 'function' && !destroyHookRegistered) {
+      qe.onDestroy(cleanupRuntime);
+      destroyHookRegistered = true;
+    }
+    return sig;
+  }
 
   function findNearestSample(samples, targetT, maxGap) {
     if (!Array.isArray(samples) || samples.length === 0) return null;
@@ -99,9 +219,10 @@
     }
   }
 
-  function initWaveforms() {
+  function initWaveforms(sig) {
+    const opts = listenerOpts(sig);
     document.querySelectorAll('svg[data-qe-scope="true"]').forEach(function (svg) {
-      if (svg.dataset.qeScopeBound === '1') return;
+      if (isElementBound(svg, boundScopes, 'data-qe-scope-bound')) return;
       const wrap = svg.closest('.qe-waveform-wrap') || svg.closest('.qe-plot-wrap');
       const dataEl = wrap ? wrap.querySelector('.qe-scope-data') : null;
       const roEl = wrap ? wrap.querySelector('.qe-scope-readout') : null;
@@ -113,10 +234,11 @@
       } catch (_err) {
         return;
       }
+      if (!markElementBound(svg, boundScopes, 'data-qe-scope-bound', trackedScopeEls)) return;
       svg.dataset.qeScopeBound = '1';
-      svg.addEventListener('pointermove', function (ev) { updateScopeCursor(svg, meta, ev.clientX); });
-      svg.addEventListener('pointerdown', function (ev) { updateScopeCursor(svg, meta, ev.clientX); });
-      svg.addEventListener('pointerleave', function () { clearScopeCursor(svg); });
+      svg.addEventListener('pointermove', function (ev) { updateScopeCursor(svg, meta, ev.clientX); }, opts);
+      svg.addEventListener('pointerdown', function (ev) { updateScopeCursor(svg, meta, ev.clientX); }, opts);
+      svg.addEventListener('pointerleave', function () { clearScopeCursor(svg); }, opts);
       svg.addEventListener('keydown', function (ev) {
         const curT = Number(svg.dataset.qeCursorT || meta.t_min);
         const dt = Number(meta.dt);
@@ -126,7 +248,7 @@
         else if (ev.key === 'Home') { ev.preventDefault(); renderScopeAtTime(svg, meta, meta.t_min); }
         else if (ev.key === 'End') { ev.preventDefault(); renderScopeAtTime(svg, meta, meta.t_min + meta.t_span); }
         else if (ev.key === 'Escape') { clearScopeCursor(svg); }
-      });
+      }, opts);
     });
   }
 
@@ -145,16 +267,17 @@
     });
   }
 
-  function initPedagogicalTerms() {
-    if (termsBound) return;
-    termsBound = true;
+  function initPedagogicalTerms(sig) {
+    if (docBound) return;
+    docBound = true;
+    const opts = listenerOpts(sig);
     const resolveScope = function (ev) {
       const target = ev.target && ev.target.closest ? ev.target.closest('[data-term]') : null;
       if (!target) return null;
       return { target: target, scope: target.closest('.qe-pedagogy-scope') || target.closest('.qe-figure') || document };
     };
-    document.addEventListener('pointerover', function (ev) { const r = resolveScope(ev); if (r) setActiveTerm(r.scope, r.target.getAttribute('data-term')); });
-    document.addEventListener('pointerout', function (ev) { const r = resolveScope(ev); if (r) setActiveTerm(r.scope, r.scope.dataset.pinnedTerm || null); });
+    document.addEventListener('pointerover', function (ev) { const r = resolveScope(ev); if (r) setActiveTerm(r.scope, r.target.getAttribute('data-term')); }, opts);
+    document.addEventListener('pointerout', function (ev) { const r = resolveScope(ev); if (r) setActiveTerm(r.scope, r.scope.dataset.pinnedTerm || null); }, opts);
     document.addEventListener('click', function (ev) {
       const btn = ev.target && ev.target.closest ? ev.target.closest('button[data-term], .qe-eq-term[data-term]') : null;
       if (!btn) return;
@@ -167,9 +290,9 @@
       scope.querySelectorAll('button[data-term], .qe-eq-term[data-term]').forEach(function (b) {
         b.setAttribute('aria-pressed', (next && b.getAttribute('data-term') === next) ? 'true' : 'false');
       });
-    });
-    document.addEventListener('focusin', function (ev) { const r = resolveScope(ev); if (r) setActiveTerm(r.scope, r.target.getAttribute('data-term')); });
-    document.addEventListener('focusout', function (ev) { const r = resolveScope(ev); if (r) setActiveTerm(r.scope, r.scope.dataset.pinnedTerm || null); });
+    }, opts);
+    document.addEventListener('focusin', function (ev) { const r = resolveScope(ev); if (r) setActiveTerm(r.scope, r.target.getAttribute('data-term')); }, opts);
+    document.addEventListener('focusout', function (ev) { const r = resolveScope(ev); if (r) setActiveTerm(r.scope, r.scope.dataset.pinnedTerm || null); }, opts);
   }
 
   function copyWithFallback(txt, btn, defaultLabel, statusEl) {
@@ -178,10 +301,10 @@
       if (statusEl) {
         statusEl.textContent = msg;
         statusEl.classList.add('is-visible');
-        window.setTimeout(function () { statusEl.classList.remove('is-visible'); statusEl.textContent = ''; }, 1800);
+        scheduleTimer(function () { statusEl.classList.remove('is-visible'); statusEl.textContent = ''; }, 1800);
       } else {
         btn.textContent = msg;
-        window.setTimeout(function () { btn.textContent = label; }, 1400);
+        scheduleTimer(function () { btn.textContent = label; }, 1400);
       }
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -198,17 +321,22 @@
     document.body.removeChild(ta);
   }
 
-  function initSpecDrawers() {
+  function initSpecDrawers(sig) {
+    const opts = listenerOpts(sig);
     document.querySelectorAll('.qe-spec-drawer').forEach(function (dlg) {
-      if (dlg.querySelector('.qe-copy-spec-btn')) return;
       const pre = dlg.querySelector('pre');
       if (!pre) return;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'va-pill-btn qe-copy-spec-btn';
-      btn.textContent = 'Copy JSON Spec';
-      btn.addEventListener('click', function () { copyWithFallback(pre.textContent || '', btn, 'Copy JSON Spec'); });
-      pre.parentNode.insertBefore(btn, pre);
+      let btn = dlg.querySelector('.qe-copy-spec-btn');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'va-pill-btn qe-copy-spec-btn';
+        btn.textContent = 'Copy JSON Spec';
+        pre.parentNode.insertBefore(btn, pre);
+      }
+      if (isElementBound(btn, boundCopyBtns, 'data-qe-copy-bound')) return;
+      if (!markElementBound(btn, boundCopyBtns, 'data-qe-copy-bound', trackedCopyBtns)) return;
+      btn.addEventListener('click', function () { copyWithFallback(pre.textContent || '', btn, 'Copy JSON Spec'); }, opts);
     });
   }
 
@@ -227,17 +355,20 @@
     });
   }
 
-  function initEcoAndModeFallback() {
+  function initEcoAndModeFallback(sig) {
     const hideUnusedModebars = function () {
+      if (!alive) return;
       const hasEcharts = typeof window.echarts !== 'undefined' || (window.parent && window.parent !== window && typeof window.parent.echarts !== 'undefined');
       if (typeof window.QuietEChartsAdapter === 'undefined' && !hasEcharts) {
         document.querySelectorAll('.qe-plot-modebar').forEach(function (bar) { bar.hidden = true; });
       }
     };
     if (typeof queueMicrotask === 'function') queueMicrotask(hideUnusedModebars);
-    else window.setTimeout(hideUnusedModebars, 0);
-    if (typeof window.QuietEChartsAdapter !== 'undefined' || document.documentElement.dataset.qeEcoFallback === '1') return;
+    else scheduleTimer(hideUnusedModebars, 0);
+    if (typeof window.QuietEChartsAdapter !== 'undefined' || ecoBound || document.documentElement.dataset.qeEcoFallback === '1') return;
+    ecoBound = true;
     document.documentElement.dataset.qeEcoFallback = '1';
+    const opts = listenerOpts(sig);
     document.addEventListener('click', function (ev) {
       if (typeof window.QuietEChartsAdapter !== 'undefined') return;
       const tab = ev.target && ev.target.closest ? ev.target.closest('.qe-eco-tab[role="tab"]') : null;
@@ -248,7 +379,7 @@
         const pre = drw && drw.querySelector('.qe-eco-panel:not([hidden]) pre');
         if (pre) copyWithFallback(pre.textContent || '', copyBtn, copyBtn.textContent, drw.querySelector('.qe-copy-status'));
       }
-    });
+    }, opts);
     document.addEventListener('keydown', function (ev) {
       if (typeof window.QuietEChartsAdapter !== 'undefined') return;
       const tab = ev.target && ev.target.closest ? ev.target.closest('.qe-eco-tab[role="tab"]') : null;
@@ -259,25 +390,26 @@
       if (idx < 0) return;
       const nxt = ev.key === 'ArrowRight' ? (idx + 1) % tabs.length : (ev.key === 'ArrowLeft' ? (idx - 1 + tabs.length) % tabs.length : (ev.key === 'Home' ? 0 : (ev.key === 'End' ? tabs.length - 1 : -1)));
       if (nxt >= 0) { ev.preventDefault(); activateEcoTabFallback(tabs[nxt]); tabs[nxt].focus(); }
-    });
+    }, opts);
     document.addEventListener('beforematch', function (ev) {
       if (typeof window.QuietEChartsAdapter !== 'undefined') return;
       const panel = ev.target && ev.target.closest ? ev.target.closest('.qe-eco-panel[role="tabpanel"]') : null;
       const tid = panel && panel.getAttribute('aria-labelledby');
       if (tid) activateEcoTabFallback(document.getElementById(tid));
-    }, true);
+    }, listenerOpts(sig, true));
   }
 
   function boot() {
-    initWaveforms();
-    initPedagogicalTerms();
-    initSpecDrawers();
-    initEcoAndModeFallback();
+    const sig = ensureLifecycle();
+    initWaveforms(sig);
+    initPedagogicalTerms(sig);
+    initSpecDrawers(sig);
+    initEcoAndModeFallback(sig);
   }
 
   if (typeof document !== 'undefined' && document) {
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', boot);
+      document.addEventListener('DOMContentLoaded', boot, listenerOpts(ensureLifecycle()));
     } else {
       boot();
     }
@@ -285,6 +417,7 @@
 
   window.QuietEvidenceRuntime = {
     boot: boot,
+    destroy: cleanupRuntime,
     setActiveTerm: setActiveTerm,
     renderScopeAtTime: renderScopeAtTime,
     clearScopeCursor: clearScopeCursor

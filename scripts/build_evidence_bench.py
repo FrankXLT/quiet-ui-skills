@@ -111,6 +111,7 @@ def _bundle_bench_js() -> str:
     parts = [
         (REPO_ROOT / rel).read_text(encoding="utf-8")
         for rel in (
+            "src/js/quiet-evidence-lifecycle.js",
             "src/js/evidence-runtime.js",
             "src/js/quiet-svg-chart-layout.js",
             "src/js/echarts-layers.js",

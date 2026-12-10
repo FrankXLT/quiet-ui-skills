@@ -3,7 +3,7 @@
   "project": {
     "slug": "quiet-ui-skills",
     "title": "Quiet User Interface Skills",
-    "version": "9.9.1",
+    "version": "9.9.2",
     "updated_at": "2026-12-08",
     "repo_url": "https://github.com/FrankXLT/quiet-ui-skills",
     "site_url": "https://projects.oaworkbench.org/quiet-ui-skills/",
@@ -15,7 +15,7 @@
     "hub_url": "https://projects.oaworkbench.org/",
     "projects": [
       { "slug": "agy-nexus-mcp", "title": "Antigravity Nexus", "tagline": "Steer Antigravity IDE, track quota %, and route helper models", "url": "https://projects.oaworkbench.org/agy-nexus-mcp/", "current": false },
-      { "slug": "quiet-ui-skills", "title": "Quiet User Interface Skills", "tagline": "Design system, calibrated charts, and OAW project-site shell", "url": "./index.html", "badge": "v9.9.1", "current": true },
+      { "slug": "quiet-ui-skills", "title": "Quiet User Interface Skills", "tagline": "Design system, calibrated charts, and OAW project-site shell", "url": "./index.html", "badge": "v9.9.2", "current": true },
       { "slug": "mcp-adv-netutils", "title": "Advanced Network Utilities", "tagline": "Network checks, Saved Destinations & 30d monitor", "url": "https://projects.oaworkbench.org/mcp-adv-netutils/", "current": false }
     ],
     "pillars": [
@@ -36,7 +36,7 @@
     "docs": { "href": "docs/index.html", "label": "Docs" }
   },
   "overview": {
-    "kicker": "Open Agentic Workbench · Version 9.9.1",
+    "kicker": "Open Agentic Workbench · Version 9.9.2",
     "headline": "Calm, Readable Interfaces and Honest Charts — Built Automatically",
     "summary": "Quiet User Interface Skills gives developers and AI coding agents a zero-dependency design system with a Zero-Chrome End-User Default (backing_ui='none'), format-agnostic opt-in Dev X-Ray (?quiet_inspect=1 / Alt+Shift+I), schema-bound form controllers, calibrated charts (optional Table toggles or reference Plot | Table | JSON portals), clear everyday framing, and behavioral-only WF-11 wiring audits.",
     "command_pills": [
@@ -208,7 +208,7 @@
     "image_path": "assets/quiet-ui-social.png",
     "width": 1280,
     "height": 640,
-    "eyebrow": "QUIET UI V9.9.1 · OPEN AGENTIC WORKBENCH",
+    "eyebrow": "QUIET UI V9.9.2 · OPEN AGENTIC WORKBENCH",
     "title": "Calm Interfaces, Exact Charts & Plain-Language Docs",
     "subtitle": "Zero-dependency 4-theme design system, 53 calibrated components, and reusable 3-route OAW project site shell.",
     "pills": ["4 Themes", "26 Views", "53 Specimens", "3-Route OAW Shell"],

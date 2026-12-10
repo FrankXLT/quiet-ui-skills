@@ -23,7 +23,7 @@ from bench_ui_specimens import compile_ui_bridge_specimens  # noqa: E402
 from build_showcase import build_showcase as build_studio_showcase  # noqa: E402
 from compile_evidence import compile_spec, detect_modality  # noqa: E402
 from compilers.echarts_adapter import build_echarts_payload, render_ecosystem_drawer  # noqa: E402
-from compilers.math_eval import eval_equation  # noqa: E402
+from compilers.math_eval import compute_math_ast  # noqa: E402
 from compilers.plot_compiler import compile_plot  # noqa: E402
 from compilers.tokens_and_scales import (  # noqa: E402
     compute_linear_125_scale,
@@ -57,7 +57,7 @@ class TestTokensAndMath(unittest.TestCase):
         self.assertEqual(format_math_unicode("(y_i - y_hat) / u_y"), "(yᵢ − ŷ) / u_y")
         svg_txt = format_math_svg("tau_1 + mu_0 + p_hat_2", sub_size=9.5)
         self.assertTrue(all(tok in svg_txt for tok in ("τ", "μ", "p̂", 'font-size="9.5"')))
-        self.assertAlmostEqual(eval_equation("1.28e-13 * tau^(-0.5)", tau=100.0), 1.28e-14)
+        self.assertAlmostEqual(compute_math_ast("1.28e-13 * tau^(-0.5)", tau=100.0), 1.28e-14)
 
     def test_security_xss_and_ast_dos_guards(self) -> None:
         self.assertEqual(resolve_token('#" onload="alert(1)'), "var(--accent-focal)")
@@ -65,7 +65,7 @@ class TestTokensAndMath(unittest.TestCase):
         self.assertEqual(resolve_token("#1D4ED8"), "#1D4ED8")
         for bad_expr in ("__import__('os').system('nope')", "9^9^9", "(-1)^0.5", "True", "sin(" * 40 + "1" + ")" * 40):
             with self.assertRaises(ValueError):
-                eval_equation(bad_expr, x=1.0, tau=1.0)
+                compute_math_ast(bad_expr, x=1.0, tau=1.0)
         mal_wave = {
             "$schema": "urn:quiet-ui:schema:v9:waveform", "id": "xss-w",
             "metadata": {"title": "XSS"}, "timebase": {"start_time": 0, "total_span": 0, "unit": "</script><img src=x>"},

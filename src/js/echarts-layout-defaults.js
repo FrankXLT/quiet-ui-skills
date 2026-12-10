@@ -377,12 +377,14 @@
     var raf = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : function (fn) { return setTimeout(fn, 16); };
     var cancelRaf = typeof root.cancelAnimationFrame === 'function' ? root.cancelAnimationFrame.bind(root) : clearTimeout;
     var lastW = Math.round(hostEl.clientWidth || 0), rafId = 0, dead = false, ro = null, onWin = null;
+    var qe = (root.QuietEvidence && typeof root.QuietEvidence === 'object') ? root.QuietEvidence : null;
     var cleanup = function () {
       dead = true;
       if (rafId) { cancelRaf(rafId); rafId = 0; }
       if (ro) { ro.disconnect(); ro = null; }
       if (onWin && typeof root.removeEventListener === 'function') { root.removeEventListener('resize', onWin); onWin = null; }
     };
+    if (qe && typeof qe.onDestroy === 'function') qe.onDestroy(cleanup);
     var trigger = function () {
       if (dead || (chart.isDisposed && chart.isDisposed())) { cleanup(); return; }
       if (rafId) return;
@@ -404,7 +406,12 @@
       ro.observe(hostEl);
       return cleanup;
     }
-    if (typeof root.addEventListener === 'function') { onWin = trigger; root.addEventListener('resize', onWin); }
+    if (typeof root.addEventListener === 'function') {
+      onWin = trigger;
+      var sig = (qe && typeof qe.getSignal === 'function') ? qe.getSignal('echarts-layout-defaults') : undefined;
+      if (sig) root.addEventListener('resize', onWin, { signal: sig });
+      else root.addEventListener('resize', onWin);
+    }
     return cleanup;
   }
 

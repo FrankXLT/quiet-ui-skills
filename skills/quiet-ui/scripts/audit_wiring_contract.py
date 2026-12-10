@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""WF-11 Standalone Three-Pass Wiring & Schema Contract Validator CLI and API."""
+"""WF-11 Standalone Three-Pass Wiring & Schema Contract Validator CLI and API (Python >=3.10 stdlib; optional selenium/Chrome for Pass 3 --cdp)."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-import urllib.request
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -15,6 +14,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
+from audit_security_guards import fetch_url_bounded, sanitize_finding_text  # noqa: E402
 from audit_static_rules import SKIP_DIRS, parse_mount_prefixes  # noqa: E402
 from audit_wiring_static import audit_wiring_html, audit_wiring_static  # noqa: E402
 
@@ -50,7 +50,14 @@ def _discover_html(path: Path) -> list[Path]:
     )
 
 
-def _run_cdp_safe(target_str: str, html_files: list[Path] | None, viewports: tuple[int, ...], allow_showcase_chrome: bool) -> list[str]:
+def _run_cdp_safe(
+    target_str: str,
+    html_files: list[Path] | None,
+    viewports: tuple[int, ...],
+    allow_showcase_chrome: bool,
+    allow_remote_url: bool = False,
+    no_chrome_sandbox: bool = False,
+) -> list[str]:
     """Run optional Pass 3 CDP checks; emit graceful warning if selenium/Chrome is unavailable."""
     try:
         import selenium  # noqa: F401
@@ -60,7 +67,14 @@ def _run_cdp_safe(target_str: str, html_files: list[Path] | None, viewports: tup
         print(f"[WARN] Pass 3 CDP skipped (selenium/audit_wiring_cdp unavailable): {exc}", file=sys.stderr)
         return []
     try:
-        return run_wiring_cdp(target_str, html_files, viewports=viewports, allow_showcase_chrome=allow_showcase_chrome)
+        return run_wiring_cdp(
+            target_str,
+            html_files,
+            viewports=viewports,
+            allow_showcase_chrome=allow_showcase_chrome,
+            allow_remote_url=allow_remote_url,
+            no_chrome_sandbox=no_chrome_sandbox,
+        )
     except (WebDriverException, OSError, RuntimeError) as exc:
         print(f"[WARN] Pass 3 CDP skipped (Chrome/WebDriver unavailable): {exc}", file=sys.stderr)
         return []
@@ -74,6 +88,8 @@ def audit_wiring(
     viewports: tuple[int, ...] | list[int] | str = (390, 900, 1440),
     mount_prefixes: dict[str, Path] | list[str] | None = None,
     allow_showcase_chrome: bool = False,
+    allow_remote_url: bool = False,
+    no_chrome_sandbox: bool = False,
 ) -> dict[str, Any]:
     """Run WF-11 Pass 1-3 wiring validation over file, directory, or URL target(s)."""
     items = list(target) if isinstance(target, (list, tuple)) else [target]
@@ -91,15 +107,19 @@ def audit_wiring(
         t_str = str(item)
         if t_str.startswith(("http://", "https://")):
             try:
-                with urllib.request.urlopen(t_str, timeout=10) as resp:
-                    html = resp.read().decode("utf-8", errors="ignore")
+                html = fetch_url_bounded(t_str, allow_remote=allow_remote_url)
                 static_findings.extend(audit_wiring_html(
                     html, t_str, mount_prefixes=mounts, schema_path=schema_p, allow_showcase_chrome=allow_showcase_chrome,
                 ))
                 if cdp:
-                    cdp_findings.extend(_run_cdp_safe(t_str, None, vps, allow_showcase_chrome))
+                    cdp_findings.extend(_run_cdp_safe(
+                        t_str, None, vps, allow_showcase_chrome,
+                        allow_remote_url=allow_remote_url, no_chrome_sandbox=no_chrome_sandbox,
+                    ))
             except (OSError, ValueError) as exc:
-                static_findings.append(f"[FETCH_ERROR] {t_str}: {exc}")
+                static_findings.append(
+                    f"[FETCH_ERROR] {sanitize_finding_text(t_str, 96)}: {sanitize_finding_text(exc, 120)}"
+                )
             continue
 
         p = Path(t_str).expanduser().resolve()
@@ -109,7 +129,10 @@ def audit_wiring(
         if cdp and p.exists():
             html_files = _discover_html(p)
             if html_files:
-                cdp_findings.extend(_run_cdp_safe(str(p), html_files, vps, allow_showcase_chrome))
+                cdp_findings.extend(_run_cdp_safe(
+                    str(p), html_files, vps, allow_showcase_chrome,
+                    allow_remote_url=allow_remote_url, no_chrome_sandbox=no_chrome_sandbox,
+                ))
 
     static_dedup = list(dict.fromkeys(static_findings))
     cdp_dedup = list(dict.fromkeys(cdp_findings))
@@ -133,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--viewports", default="390,900,1440", help="Comma-separated Pass 3 viewport widths (default: 390,900,1440)")
     parser.add_argument("--mount-prefix", action="append", default=[], help="Mount mapping PREFIX=DIR for rooted assets (repeatable)")
     parser.add_argument("--allow-showcase-chrome", action="store_true", help="Allow Quiet UI showcase/bench shell controls in topbar")
+    parser.add_argument("--allow-remote-url", action="store_true", help="Allow non-loopback http(s):// targets (private/link-local redirects blocked)")
+    parser.add_argument("--no-chrome-sandbox", action="store_true", help="Opt-in --no-sandbox Chrome flag for restricted container environments")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args(argv)
 
@@ -144,6 +169,8 @@ def main(argv: list[str] | None = None) -> int:
         viewports=_parse_viewports(args.viewports),
         mount_prefixes=parse_mount_prefixes(args.mount_prefix),
         allow_showcase_chrome=args.allow_showcase_chrome,
+        allow_remote_url=args.allow_remote_url,
+        no_chrome_sandbox=args.no_chrome_sandbox,
     )
     if args.json:
         print(json.dumps(result, indent=2))

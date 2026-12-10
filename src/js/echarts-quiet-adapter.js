@@ -9,10 +9,8 @@
     'v19-product-roadmap-and-triage': true, 'v20-student-capstone-lab-report': true, 'v21-field-anomaly-escalation-tsn': true,
   };
   var PALETTE_TOKENS = ['--accent-focal', '--status-warn', '--text-secondary', '--status-danger'];
-  var ROOT_LISTENERS = new WeakSet();
-  var RESIZE_OBSERVERS = new WeakMap();
-  var HOST_RESIZE_CLEANUPS = new WeakMap();
-  var COPY_TIMERS = new WeakMap();
+  var ROOT_LISTENERS = new WeakSet(), RESIZE_OBSERVERS = new WeakMap(), HOST_RESIZE_CLEANUPS = new WeakMap(), COPY_TIMERS = new WeakMap();
+  var TRACKED_OBSERVERS = new Set(), TRACKED_DOCS = new Set(), LOCAL_CONTROLLERS = new Set(), REGISTERED_LIFECYCLE = null;
 
   function getGlobal(name) {
     if (global[name]) return global[name];
@@ -23,6 +21,7 @@
   }
   function getLib() { return getGlobal('echarts'); }
   function getLayers() { return getGlobal('QuietEChartsLayers'); }
+  function getLifecycle(doc) { return (doc && doc.defaultView && doc.defaultView.QuietEvidence) || getGlobal('QuietEvidence'); }
 
   function cssVar(doc, token, fallback) {
     try {
@@ -34,16 +33,11 @@
 
   function readTokens(doc) {
     return {
-      textPrimary: cssVar(doc, '--text-primary', '#0F172A'),
-      textSecondary: cssVar(doc, '--text-secondary', '#475569'),
-      borderHairline: cssVar(doc, '--border-hairline', '#E2E8F0'),
-      borderStrong: cssVar(doc, '--border-strong', '#94A3B8'),
-      bgSurface: cssVar(doc, '--bg-surface', '#FFFFFF'),
-      bgElevated: cssVar(doc, '--bg-elevated', '#F8FAFC'),
-      accentFocal: cssVar(doc, '--accent-focal', '#0369A1'),
-      statusOk: cssVar(doc, '--status-ok', '#15803D'),
-      statusWarn: cssVar(doc, '--status-warn', '#B45309'),
-      statusDanger: cssVar(doc, '--status-danger', '#B91C1C'),
+      textPrimary: cssVar(doc, '--text-primary', '#0F172A'), textSecondary: cssVar(doc, '--text-secondary', '#475569'),
+      borderHairline: cssVar(doc, '--border-hairline', '#E2E8F0'), borderStrong: cssVar(doc, '--border-strong', '#94A3B8'),
+      bgSurface: cssVar(doc, '--bg-surface', '#FFFFFF'), bgElevated: cssVar(doc, '--bg-elevated', '#F8FAFC'),
+      accentFocal: cssVar(doc, '--accent-focal', '#0369A1'), statusOk: cssVar(doc, '--status-ok', '#15803D'),
+      statusWarn: cssVar(doc, '--status-warn', '#B45309'), statusDanger: cssVar(doc, '--status-danger', '#B91C1C'),
     };
   }
 
@@ -67,10 +61,7 @@
   }
 
   function mapSymbol(glyph) {
-    if (glyph === 'square') return 'rect';
-    if (glyph === 'diamond') return 'diamond';
-    if (glyph === 'triangle') return 'triangle';
-    return 'circle';
+    return glyph === 'square' ? 'rect' : (glyph === 'diamond' ? 'diamond' : (glyph === 'triangle' ? 'triangle' : 'circle'));
   }
 
   function makeWhiskerSeries(name, color, pts, opacity, preMapped) {
@@ -345,10 +336,48 @@
     } else { fallbackCopy(); }
   }
 
+  function addDocListener(doc, type, fn, capture, sig) {
+    if (sig) doc.addEventListener(type, fn, capture ? { capture: true, signal: sig } : { signal: sig });
+    else if (capture) doc.addEventListener(type, fn, true);
+    else doc.addEventListener(type, fn);
+  }
+  function resolveSignal(qe) {
+    if (!qe) return undefined;
+    if (typeof qe.getSignal === 'function') return qe.getSignal('echarts-quiet-adapter');
+    if (typeof global.AbortController !== 'function') return undefined;
+    var ctrl = new global.AbortController();
+    LOCAL_CONTROLLERS.add(ctrl);
+    return ctrl.signal;
+  }
+  function teardownAll() {
+    REGISTERED_LIFECYCLE = null;
+    ROOT_LISTENERS = new WeakSet();
+    TRACKED_OBSERVERS.forEach(function (ro) {
+      try { if (ro && typeof ro.disconnect === 'function') ro.disconnect(); } catch (_err) {}
+    });
+    TRACKED_OBSERVERS.clear();
+    RESIZE_OBSERVERS = new WeakMap();
+    var docs = Array.from(TRACKED_DOCS);
+    TRACKED_DOCS.clear();
+    docs.forEach(disposeAll);
+    LOCAL_CONTROLLERS.forEach(function (ctrl) {
+      try { if (ctrl && typeof ctrl.abort === 'function') ctrl.abort(); } catch (_err) {}
+    });
+    LOCAL_CONTROLLERS.clear();
+  }
+  function ensureTeardown(qe) {
+    if (!qe || typeof qe.onDestroy !== 'function' || REGISTERED_LIFECYCLE === qe) return;
+    REGISTERED_LIFECYCLE = qe;
+    qe.onDestroy(teardownAll);
+  }
+
   function bindEvents(doc) {
+    var qe = getLifecycle(doc);
+    ensureTeardown(qe);
     if (!ROOT_LISTENERS.has(doc)) {
       ROOT_LISTENERS.add(doc);
-      doc.addEventListener('click', function (ev) {
+      var sig = resolveSignal(qe);
+      addDocListener(doc, 'click', function (ev) {
         var btn = ev.target && ev.target.closest ? ev.target.closest('.qe-mode-btn[data-qe-mode]') : null;
         if (btn) {
           var mode = btn.dataset.qeMode || 'svg', wrap = btn.closest('.qe-plot-wrap');
@@ -376,30 +405,32 @@
           });
           boot(doc);
         }
-      });
-      doc.addEventListener('keydown', function (ev) {
+      }, false, sig);
+      addDocListener(doc, 'keydown', function (ev) {
         var tab = ev.target && ev.target.closest ? ev.target.closest('.qe-eco-tab[role="tab"]') : null;
         var list = tab && tab.closest('[role="tablist"]');
         if (!list) return;
         var tabs = Array.prototype.slice.call(list.querySelectorAll('.qe-eco-tab[role="tab"]')), idx = tabs.indexOf(tab);
         var nxt = idx < 0 ? -1 : (ev.key === 'ArrowRight' ? (idx + 1) % tabs.length : (ev.key === 'ArrowLeft' ? (idx - 1 + tabs.length) % tabs.length : (ev.key === 'Home' ? 0 : (ev.key === 'End' ? tabs.length - 1 : -1))));
         if (nxt >= 0) { ev.preventDefault(); activateEcoTab(tabs[nxt]); tabs[nxt].focus(); }
-      });
-      doc.addEventListener('beforematch', function (ev) {
+      }, false, sig);
+      addDocListener(doc, 'beforematch', function (ev) {
         var p = ev.target && ev.target.closest ? ev.target.closest('.qe-eco-panel[role="tabpanel"]') : null;
         var tid = p && p.getAttribute('aria-labelledby');
         if (tid) activateEcoTab(doc.getElementById(tid));
-      }, true);
+      }, true, sig);
     }
     if (!RESIZE_OBSERVERS.has(doc) && typeof global.ResizeObserver === 'function') {
       var ro = new global.ResizeObserver(function () { refresh(doc); });
       if (doc.body) ro.observe(doc.body);
       RESIZE_OBSERVERS.set(doc, ro);
+      TRACKED_OBSERVERS.add(ro);
     }
+    TRACKED_DOCS.add(doc);
   }
   function refresh(docRef) {
     var doc = docRef || global.document, lib = getLib();
-    if (doc) doc.querySelectorAll('.qe-plot-wrap[data-quiet-echarts]').forEach(function (w) { mountWrap(doc, w, lib); });
+    if (doc && typeof doc.querySelectorAll === 'function') doc.querySelectorAll('.qe-plot-wrap[data-quiet-echarts]').forEach(function (w) { mountWrap(doc, w, lib); });
   }
   function boot(docRef) {
     var doc = docRef || global.document;
@@ -408,8 +439,9 @@
   function disposeAll(docRef) {
     var doc = docRef || global.document, ro = doc && RESIZE_OBSERVERS.get(doc), lib = getLib();
     if (!doc) return;
-    if (ro) { ro.disconnect(); RESIZE_OBSERVERS.delete(doc); }
-    doc.querySelectorAll('.qe-plot-wrap[data-quiet-echarts]').forEach(function (w) { disposeWrap(w, lib); });
+    if (ro) { ro.disconnect(); TRACKED_OBSERVERS.delete(ro); RESIZE_OBSERVERS.delete(doc); }
+    TRACKED_DOCS.delete(doc);
+    if (typeof doc.querySelectorAll === 'function') doc.querySelectorAll('.qe-plot-wrap[data-quiet-echarts]').forEach(function (w) { disposeWrap(w, lib); });
   }
   global.QuietEChartsAdapter = { boot: boot, refresh: refresh, disposeAll: disposeAll };
 }(typeof window !== 'undefined' ? window : globalThis));

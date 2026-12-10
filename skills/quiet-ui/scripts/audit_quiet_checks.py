@@ -20,6 +20,8 @@ try:
 except ImportError:  # pragma: no cover - partial sandbox copy fallback
     CDP_WAVE35_PROBES_JS, probe_wave35_extras = "", (lambda *_a, **_kw: [])  # type: ignore[assignment]
 from audit_ux_and_drift import CDP_UX_DRIFT_JS  # noqa: E402
+from audit_security_guards import (  # noqa: E402
+    JS_SECURITY_HELPERS, configure_driver_timeouts, resolve_chrome_flags, sanitize_finding_text, validate_url_target)
 from audit_static_rules import (  # noqa: E402, F401
     BRAIN_TEXT_RE, COMMENT_RE, EARLY_LAYER_NAMES, OVERFLOW_RULE_RE, SELF_BADGE_RE, SKIP_DIRS,
     VIEWPORTS, WRAPPER_CLASS_HINTS, audit_css_text, audit_js_text, check_hidden_layer_css,
@@ -27,15 +29,16 @@ from audit_static_rules import (  # noqa: E402, F401
     has_responsive_table_stacking, is_asset_in_scope, matches_exclude, parse_mount_prefixes,
     resolve_asset_detail, resolve_asset_path,
 )
-CDP_AUDIT_JS = "\n".join((CDP_SVG_PROBES_JS, CDP_DOC_PROBES_JS, CDP_UX_DRIFT_JS, CDP_WORKBENCH_PROBES_JS, CDP_EDITORIAL_PRINT_JS, CDP_WAVE35_PROBES_JS)) + "\n" + r"""
+
+_PAGE_SETTLE_SEC, _THEME_SETTLE_SEC, _VIEWPORT_SETTLE_SEC = 0.28, 0.24, 0.12
+CDP_AUDIT_JS = "\n".join((JS_SECURITY_HELPERS, CDP_SVG_PROBES_JS, CDP_DOC_PROBES_JS, CDP_UX_DRIFT_JS, CDP_WORKBENCH_PROBES_JS, CDP_EDITORIAL_PRINT_JS, CDP_WAVE35_PROBES_JS)) + "\n" + r"""
 const opts = arguments[0] || {};
 const allowShowcase = !!opts.allowShowcase;
 const errs = [], seen = new Set(), vw = window.innerWidth;
 function pushErr(msg) { if (!seen.has(msg)) { seen.add(msg); errs.push(msg); } }
-const SELF_BADGE_RE = /(?<![A-Za-z0-9_/-])\b(?:(?:v\d+(?:\.\d+)*|\d+\.\d+(?:\.\d+)*)\s*[·•|-]?\s*Quiet(?:[\s-]+UI)?|Quiet(?:[\s-]+UI)(?:\s+v\d|\s+Pillar|\s+Skills)?|Quiet-Evidence\s+L[1-3]|Pillar\s+[123]\s+M[1-7])\b(?![-_][A-Za-z0-9]|\/)/i;
+const SELF_BADGE_RE = /(?<![A-Za-z0-9_/-])\b(?:(?:v\d{1,4}(?:\.\d{1,4}){0,4}|\d{1,4}\.\d{1,4}(?:\.\d{1,4}){0,3})[·•| -]{0,3}Quiet(?:\s+UI|-UI)?|Quiet(?:\s+UI|-UI)(?:\s+v\d|\s+Pillar|\s+Skills)?|Quiet-Evidence\s+L[1-3]|Pillar\s+[123]\s+M[1-7])\b(?![-_][A-Za-z0-9]|\/)/i;
 const BRAIN_RE = /(?:\bbrain:[0-9a-z_-]{6,}\b|\.gemini\/antigravity\/brain\/)/i;
 const MATH_INTERVAL_RE = /(?:\[[^\]\[]+,\s*[^()\[]+\)|\([^()\[]+,\s*[^\]\[]+\])/g;
-
 function isVis(el, cs) {
   if (!el || !cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') === 0) return false;
   const r = el.getBoundingClientRect();
@@ -80,11 +83,9 @@ function auditSvg(svg, doc, win, ctxTag) {
   if (svg.getAttribute('aria-hidden') === 'true') return;
   const sr = svg.getBoundingClientRect();
   if (sr.width < 30 || sr.height < 20) return;
-
   const allNodes = [...svg.querySelectorAll('*')];
   const nodeOrder = new Map();
   allNodes.forEach((el, idx) => nodeOrder.set(el, idx));
-
   const texts = [];
   for (const t of svg.querySelectorAll('text')) {
     const cs = win.getComputedStyle(t);
@@ -94,25 +95,23 @@ function auditSvg(svg, doc, win, ctxTag) {
     const r = t.getBoundingClientRect();
     texts.push({ el: t, txt: raw, r, rot: getRotDeg(t, cs), idx: nodeOrder.get(t) || 0, halo: hasTextHalo(doc, t, win) });
     if (raw.length >= 6 && unclosedDelim(raw)) {
-      pushErr(`[LABEL_TRUNCATED${ctxTag}] @${vw}px: SVG text truncated with unclosed delimiter '${raw.slice(0, 36)}'`);
+      pushErr(`[LABEL_TRUNCATED${ctxTag}] @${vw}px: SVG text truncated with unclosed delimiter '${_qeSanitize(raw, 36)}'`);
     }
   }
-
-  for (let i = 0; i < texts.length; i += 1) {
-    for (let j = i + 1; j < texts.length; j += 1) {
+  const maxT = Math.min(texts.length, MAX_COLLISION_NODES);
+  for (let i = 0; i < maxT; i += 1) {
+    for (let j = i + 1; j < maxT; j += 1) {
       const a = texts[i], b = texts[j];
       const ovW = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
       const ovH = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
       if (ovW <= 2.5 || ovH <= 4.5) continue;
       if (a.rot > 8 || b.rot > 8) {
-        const dx = (a.r.left + a.r.width / 2) - (b.r.left + b.r.width / 2);
-        const dy = (a.r.top + a.r.height / 2) - (b.r.top + b.r.height / 2);
+        const dx = (a.r.left + a.r.width / 2) - (b.r.left + b.r.width / 2), dy = (a.r.top + a.r.height / 2) - (b.r.top + b.r.height / 2);
         if (Math.hypot(dx, dy) > Math.min(a.r.width, b.r.width) * 0.65) continue;
       }
-      pushErr(`[SVG_TEXT_OVERLAP${ctxTag}] @${vw}px: '${a.txt.slice(0, 24)}' overlaps '${b.txt.slice(0, 24)}' (${ovW.toFixed(1)}x${ovH.toFixed(1)}px)`);
+      pushErr(`[SVG_TEXT_OVERLAP${ctxTag}] @${vw}px: '${_qeSanitize(a.txt, 24)}' overlaps '${_qeSanitize(b.txt, 24)}' (${ovW.toFixed(1)}x${ovH.toFixed(1)}px)`);
     }
   }
-
   const plates = [];
   for (const sh of svg.querySelectorAll('rect, path, polygon')) {
     const cs = win.getComputedStyle(sh);
@@ -122,36 +121,29 @@ function auditSvg(svg, doc, win, ctxTag) {
     if (fill === 'none' || fill === 'transparent' || fill === 'rgba(0, 0, 0, 0)' || fo < 0.7) continue;
     plates.push({ r: sh.getBoundingClientRect(), idx: nodeOrder.get(sh) || 0 });
   }
-
+  let lineN = 0;
   for (const ln of svg.querySelectorAll('line, path')) {
-    const tag = (ln.tagName || '').toLowerCase();
-    const cs = win.getComputedStyle(ln);
+    if (++lineN > MAX_COLLISION_NODES) break;
+    const tag = (ln.tagName || '').toLowerCase(), cs = win.getComputedStyle(ln);
     if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.05) continue;
     const stroke = String(ln.getAttribute('stroke') || cs.stroke || 'none').toLowerCase();
     if (!stroke || stroke === 'none' || stroke === 'transparent' || stroke === 'rgba(0, 0, 0, 0)') continue;
-    const lr = ln.getBoundingClientRect();
-    const isH = lr.width >= 10 && lr.height <= 4;
-    const isV = lr.height >= 10 && lr.width <= 4;
-    if (tag === 'path' && !isH && !isV) continue;
-    if (!isH && !isV) continue;
-    const lIdx = nodeOrder.get(ln) || 0;
-    const lCy = lr.top + lr.height * 0.5, lCx = lr.left + lr.width * 0.5;
-    for (const t of texts) {
+    const lr = ln.getBoundingClientRect(), isH = lr.width >= 10 && lr.height <= 4, isV = lr.height >= 10 && lr.width <= 4;
+    if ((tag === 'path' && !isH && !isV) || (!isH && !isV)) continue;
+    const lIdx = nodeOrder.get(ln) || 0, lCy = lr.top + lr.height * 0.5, lCx = lr.left + lr.width * 0.5;
+    for (let ti = 0; ti < maxT; ti += 1) {
+      const t = texts[ti];
       if (t.halo && lIdx < t.idx) continue;
       const tr = t.r;
       const cutH = isH && lr.left < tr.right - 2 && lr.right > tr.left + 2 && lCy > tr.top + 2 && lCy < tr.bottom - 2;
       const cutV = isV && lr.top < tr.bottom - 2 && lr.bottom > tr.top + 2 && lCx > tr.left + 2 && lCx < tr.right - 2;
       if (!cutH && !cutV) continue;
-      if (lIdx < t.idx) {
-        const covered = plates.some((p) => p.idx > lIdx && p.idx < t.idx && p.r.left <= tr.left + 2 && p.r.right >= tr.right - 2 && p.r.top <= tr.top + 2 && p.r.bottom >= tr.bottom - 2);
-        if (covered) continue;
-      }
-      pushErr(`[SVG_LINE_COLLISION${ctxTag}] @${vw}px: SVG ${isH ? 'horizontal' : 'vertical'} line cuts through '${t.txt.slice(0, 28)}' without halo`);
+      if (lIdx < t.idx && plates.some((p) => p.idx > lIdx && p.idx < t.idx && p.r.left <= tr.left + 2 && p.r.right >= tr.right - 2 && p.r.top <= tr.top + 2 && p.r.bottom >= tr.bottom - 2)) continue;
+      pushErr(`[SVG_LINE_COLLISION${ctxTag}] @${vw}px: SVG ${isH ? 'horizontal' : 'vertical'} line cuts through '${_qeSanitize(t.txt, 28)}' without halo`);
     }
   }
   auditSvgV922(svg, doc, win, ctxTag, sr, getCartesianPlotBox(svg, win));
 }
-
 function getCartesianPlotBox(svg, win) {
   const sr = svg.getBoundingClientRect();
   if (sr.width < 120 || sr.height < 80 || svg.getAttribute('aria-hidden') === 'true') return null;
@@ -161,16 +153,10 @@ function getCartesianPlotBox(svg, win) {
   if (/\b(heatmap|heat map|sankey|schematic|topology|register|bitfield|fsm|state machine|schedule|gantt|sequence|lineage|pipeline dag|interlock)\b/.test(al)) return null;
   const wrap = svg.closest('.qe-plot-wrap[data-quiet-echarts]');
   if (wrap && wrap.dataset.quietEcharts) {
-    try {
-      const m = JSON.parse(wrap.dataset.quietEcharts);
-      if (m && (m.axisAlign === 'independent' || /^(sankey|heatmap|gantt|gauge|radar|pie|treemap)$/i.test(String(m.kind || '')))) return null;
-    } catch (_e) {}
+    try { const m = JSON.parse(wrap.dataset.quietEcharts); if (m && (m.axisAlign === 'independent' || /^(sankey|heatmap|gantt|gauge|radar|pie|treemap)$/i.test(String(m.kind || '')))) return null; } catch (_e) {}
   }
   const fr = svg.querySelector('.qe-plot-frame, [data-role="frame"]');
-  if (fr && isVis(fr, win.getComputedStyle(fr))) {
-    const r = fr.getBoundingClientRect();
-    if (r.width >= 50 && r.height >= 35) return { xl: r.left, xr: r.right, yt: r.top, yb: r.bottom };
-  }
+  if (fr && isVis(fr, win.getComputedStyle(fr))) { const r = fr.getBoundingClientRect(); if (r.width >= 50 && r.height >= 35) return { xl: r.left, xr: r.right, yt: r.top, yb: r.bottom }; }
   for (const rc of svg.querySelectorAll('rect')) {
     const rcs = win.getComputedStyle(rc);
     if (!isVis(rc, rcs)) continue;
@@ -219,8 +205,9 @@ function getCartesianPlotBox(svg, win) {
   return (best.xr - best.xl >= 40 && yb - yt >= 25) ? { xl: best.xl, xr: best.xr, yt, yb } : null;
 }
 
-function auditDoc(doc, maxW, ctxTag) {
-  if (!doc || !doc.documentElement) return;
+function auditDoc(doc, maxW, ctxTag, depth = 0, seenDocs = new Set()) {
+  if (!doc || !doc.documentElement || seenDocs.has(doc)) return;
+  seenDocs.add(doc);
   const win = doc.defaultView || window;
   if (doc.documentElement.scrollWidth > maxW + 2) {
     pushErr(`[OVERFLOW${ctxTag}] @${vw}px: scrollWidth=${doc.documentElement.scrollWidth} > width=${maxW}`);
@@ -245,9 +232,9 @@ function auditDoc(doc, maxW, ctxTag) {
     const raw = (el.textContent || '').trim();
     if (!raw) continue;
     if (el.clientWidth > 12 && (cs.textOverflow === 'ellipsis' || cs.overflowX === 'hidden') && el.scrollWidth > el.clientWidth + 2) {
-      pushErr(`[LABEL_TRUNCATED${ctxTag}] @${vw}px: clipped control '${raw.slice(0, 32)}' (scroll=${el.scrollWidth} > client=${el.clientWidth})`);
+      pushErr(`[LABEL_TRUNCATED${ctxTag}] @${vw}px: clipped control '${_qeSanitize(raw, 32)}' (scroll=${el.scrollWidth} > client=${el.clientWidth})`);
     } else if (!el.classList.contains('va-tb-group') && raw.length >= 6 && unclosedDelim(raw)) {
-      pushErr(`[LABEL_TRUNCATED${ctxTag}] @${vw}px: control has unclosed delimiter '${raw.slice(0, 32)}'`);
+      pushErr(`[LABEL_TRUNCATED${ctxTag}] @${vw}px: control has unclosed delimiter '${_qeSanitize(raw, 32)}'`);
     }
   }
   if (!allowShowcase) {
@@ -258,7 +245,7 @@ function auditDoc(doc, maxW, ctxTag) {
       if (!isVis(hdr, cs)) continue;
       const t = (hdr.textContent || '').trim();
       const m = t.match(SELF_BADGE_RE);
-      if (m) pushErr(`[SELF_BADGE${ctxTag}] @${vw}px: application chrome contains framework self-badge '${m[0]}'`);
+      if (m) pushErr(`[SELF_BADGE${ctxTag}] @${vw}px: application chrome contains framework self-badge '${_qeSanitize(m[0])}'`);
     }
     const bands = [];
     for (const el of (doc.body ? doc.body.querySelectorAll('*') : [])) {
@@ -335,8 +322,9 @@ function auditDoc(doc, maxW, ctxTag) {
     const box = getCartesianPlotBox(svg, win);
     if (box) plots.push({ svg, sr: svg.getBoundingClientRect(), box, alignRoot: svg.closest('.va-plot-row, .va-plot-grid, [data-plot-align]'), flow: svg.closest('main, section') || doc.body });
   }
-  for (let i = 0; i < plots.length; i += 1) {
-    for (let j = i + 1; j < plots.length; j += 1) {
+  const maxP = Math.min(plots.length, MAX_COLLISION_NODES);
+  for (let i = 0; i < maxP; i += 1) {
+    for (let j = i + 1; j < maxP; j += 1) {
       const a = plots[i], b = plots[j];
       if (a.alignRoot || b.alignRoot) { if (a.alignRoot !== b.alignRoot) continue; }
       else if (allowShowcase) continue;
@@ -362,23 +350,22 @@ function auditDoc(doc, maxW, ctxTag) {
     const cs = win.getComputedStyle(el), r = el.getBoundingClientRect();
     if (cs.display === 'none' || cs.visibility === 'hidden' || r.width <= 2 || r.height <= 2) continue;
     const bm = raw.match(BRAIN_RE);
-    if (bm && !el.closest('pre, code')) pushErr(`[INTERNAL_ID${ctxTag}] @${vw}px: raw internal identifier '${bm[0]}' visible in DOM`);
+    if (bm && !el.closest('pre, code')) pushErr(`[INTERNAL_ID${ctxTag}] @${vw}px: raw internal identifier '${_qeSanitize(bm[0])}' visible in DOM`);
     if (!fontChecked) {
       const fs = parseFloat(cs.fontSize || '16');
-      if (fs < 10.8) { pushErr(`[FONT_FLOOR_CDP${ctxTag}] @${vw}px: '${raw.slice(0, 24)}' computed fontSize=${fs.toFixed(1)}px < 11px`); fontChecked = true; }
+      if (fs < 10.8) { pushErr(`[FONT_FLOOR_CDP${ctxTag}] @${vw}px: '${_qeSanitize(raw, 24)}' computed fontSize=${fs.toFixed(1)}px < 11px`); fontChecked = true; }
     }
   }
   auditDocV922(doc, win, ctxTag);
   if (typeof auditDocV940 === 'function') auditDocV940(doc, win, ctxTag, opts); if (typeof auditDocV940Workbench === 'function') auditDocV940Workbench(doc, win, ctxTag, opts); if (typeof auditDocEditorial === 'function') auditDocEditorial(doc, win, ctxTag, opts); if (typeof auditDocWave35 === 'function') auditDocWave35(doc, win, ctxTag, opts);
-  for (const fr of doc.querySelectorAll('iframe')) {
-    try {
-      if (!isVis(fr, win.getComputedStyle(fr))) continue;
-      const fdoc = fr.contentDocument;
-      if (fdoc && fdoc.documentElement) {
-        const fw = Math.round(fr.clientWidth || maxW);
-        auditDoc(fdoc, fw > 0 ? fw : maxW, ctxTag + ' iframe#' + (fr.id || 'frame'));
-      }
-    } catch (_err) {}
+  if (depth < MAX_IFRAME_DEPTH) {
+    for (const fr of doc.querySelectorAll('iframe')) {
+      try {
+        if (!isVis(fr, win.getComputedStyle(fr))) continue;
+        const fdoc = fr.contentDocument;
+        if (fdoc && fdoc.documentElement) { const fw = Math.round(fr.clientWidth || maxW); auditDoc(fdoc, fw > 0 ? fw : maxW, ctxTag + ' iframe#' + (_qeSanitize(fr.id) || 'frame'), depth + 1, seenDocs); }
+      } catch (_err) {}
+    }
   }
 }
 auditDoc(document, vw, '');
@@ -394,44 +381,56 @@ class _SafeHTTPHandler(SimpleHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         return
 
-def audit_cdp_urls(urls: list[str], *, allow_showcase_chrome: bool = False, context: dict[str, Any] | None = None) -> list[str]:
+def audit_cdp_urls(urls: list[str], *, allow_showcase_chrome: bool = False, context: dict[str, Any] | None = None,
+                   allow_remote_url: bool = False, no_chrome_sandbox: bool = False) -> list[str]:
     """Audit URLs in Headless Chrome across 390, 820, and 1440 viewports plus @media print."""
+    safe_urls: list[str] = []
+    for u in urls:
+        try:
+            safe_urls.append(validate_url_target(u, allow_remote=allow_remote_url))
+        except ValueError as exc:
+            return [f"[FETCH_ERROR] {sanitize_finding_text(u, 96)}: {sanitize_finding_text(exc, 120)}"]
+    if not safe_urls:
+        return []
     from selenium import webdriver
     from selenium.webdriver.chrome.options import Options
     from selenium.webdriver.chrome.service import Service
     opts = Options()
     if os.environ.get("CHROME_BIN"):
         opts.binary_location = os.environ["CHROME_BIN"]
-    for arg in ("--headless=new", "--ozone-platform=headless", "--disable-gpu", "--disable-vulkan", "--use-gl=angle", "--use-angle=swiftshader-webgl", "--no-sandbox", "--disable-dev-shm-usage"):
+    for arg in resolve_chrome_flags(no_chrome_sandbox=no_chrome_sandbox):
         opts.add_argument(arg)
     payload = {"allowShowcase": allow_showcase_chrome, "blocklistSelectors": list((context or {}).get("blocklist_selectors") or ()), "blocklistCopy": list((context or {}).get("blocklist_copy") or ())}
     errs: list[str] = []
     driver_bin = os.environ.get("CHROMEDRIVER_BIN")
     driver = webdriver.Chrome(service=Service(executable_path=driver_bin), options=opts) if driver_bin else webdriver.Chrome(options=opts)
+    configure_driver_timeouts(driver)
     try:
-        for url in urls:
+        for url in safe_urls:
+            safe_url = sanitize_finding_text(url, max_len=240)
             driver.get(url)
-            time.sleep(0.28)
+            time.sleep(_PAGE_SETTLE_SEC)
             uses_theme = bool(driver.execute_script("return document.documentElement.hasAttribute('data-theme') || !!document.querySelector('[data-theme]');"))
             for th in (("white", "dark") if uses_theme else ("default",)):
                 if th != "default":
                     driver.execute_script("document.documentElement.setAttribute('data-theme', arguments[0]);", th)
                 for w, h in VIEWPORTS:
                     driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": w < 600})
-                    time.sleep(0.24 if (th != "default" and w == VIEWPORTS[0][0]) else 0.12)
-                    errs.extend(f"[{url} theme={th}] {e}" for e in driver.execute_script(CDP_AUDIT_JS, payload))
-                    errs.extend(probe_navbar_shift(driver, url, th, w))
-                errs.extend(probe_wave35_extras(driver, url, th, payload, CDP_AUDIT_JS))
-                errs.extend(probe_workbench_1920(driver, url, th, payload, CDP_AUDIT_JS))
+                    time.sleep(_THEME_SETTLE_SEC if (th != "default" and w == VIEWPORTS[0][0]) else _VIEWPORT_SETTLE_SEC)
+                    errs.extend(f"[{safe_url} theme={th}] {sanitize_finding_text(e, max_len=240)}" for e in (driver.execute_script(CDP_AUDIT_JS, payload) or ()))
+                    errs.extend(probe_navbar_shift(driver, safe_url, th, w))
+                errs.extend(probe_wave35_extras(driver, safe_url, th, payload, CDP_AUDIT_JS))
+                errs.extend(probe_workbench_1920(driver, safe_url, th, payload, CDP_AUDIT_JS))
                 if th in ("white", "default"):
-                    errs.extend(probe_print_flow_collision(driver, url, th))
+                    errs.extend(probe_print_flow_collision(driver, safe_url, th))
     finally:
         driver.quit()
     return errs
-def run_cdp_target(target: str, html_files: list[Path], *, allow_showcase_chrome: bool = False, context: dict[str, Any] | None = None) -> list[str]:
+def run_cdp_target(target: str, html_files: list[Path], *, allow_showcase_chrome: bool = False, context: dict[str, Any] | None = None,
+                   allow_remote_url: bool = False, no_chrome_sandbox: bool = False) -> list[str]:
     """Serve local HTML target directory if needed and execute audit_cdp_urls."""
     if target.startswith(("http://", "https://")):
-        return audit_cdp_urls([target], allow_showcase_chrome=allow_showcase_chrome, context=context)
+        return audit_cdp_urls([target], allow_showcase_chrome=allow_showcase_chrome, context=context, allow_remote_url=allow_remote_url, no_chrome_sandbox=no_chrome_sandbox)
     if not html_files:
         return []
     root = Path(target).resolve()
@@ -442,7 +441,7 @@ def run_cdp_target(target: str, html_files: list[Path], *, allow_showcase_chrome
     try:
         base = f"http://127.0.0.1:{srv.server_address[1]}"
         urls = [f"{base}/{urllib.parse.quote(f.relative_to(serve_dir).as_posix(), safe='/')}" for f in html_files]
-        return audit_cdp_urls(urls, allow_showcase_chrome=allow_showcase_chrome, context=context)
+        return audit_cdp_urls(urls, allow_showcase_chrome=allow_showcase_chrome, context=context, allow_remote_url=allow_remote_url, no_chrome_sandbox=no_chrome_sandbox)
     finally:
         srv.shutdown()
         srv.server_close()

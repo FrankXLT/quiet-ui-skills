@@ -1,17 +1,17 @@
-# Quiet UI v9.9.1 — Master Engineering Workflows & Architecture
+# Quiet UI v9.9.2 — Master Engineering Workflows & Architecture
 
 > **Document Class**: Authoritative Architecture Specification  
-> **Target Version**: Quiet UI v9.9.1 (`3-Pillar Unified Continuum`)  
+> **Target Version**: Quiet UI v9.9.2 (`3-Pillar Unified Continuum`)  
 > **Standards Basis**: NIST SP 811, FDA IEC 62366, ISA-101 / NRC NUREG-0700, NIST AI RMF 100-1, SAE J1939, NAVAIR FTM-108, NASA-STD-3001, GAO/USWDS, NAEP/Census ACS
 
 ---
 
 ## 1. The 3-Pillar Compositional Philosophy
 
-Quiet UI v9.9.1 abandons rigid monolithic page templates and artificial walls between "diagrams" and "dashboards." Instead, any user-facing interface, monograph, console, or report—across **Clinical Care & Life Sciences, Cloud/Cyber/AI Ops, Industrial Grid & Manufacturing, Automotive & Embedded Hardware, Civic Finance & Public Data, and Earth Science & STEM Education**—is decomposed into three strictly orthogonal concerns:
+Quiet UI v9.9.2 abandons rigid monolithic page templates and artificial walls between "diagrams" and "dashboards." Instead, any user-facing interface, monograph, console, or report—across **Clinical Care & Life Sciences, Cloud/Cyber/AI Ops, Industrial Grid & Manufacturing, Automotive & Embedded Hardware, Civic Finance & Public Data, and Earth Science & STEM Education**—is decomposed into three strictly orthogonal concerns:
 
 ```
-QUIET UI v9.9.1 ──► Pillar 1: quiet-ui (Delivery Mediums) + Pillar 2: quiet-evidence (Metrology & Data) + Pillar 3: quiet-bridge (Presenter -> Audience Vector)
+QUIET UI v9.9.2 ──► Pillar 1: quiet-ui (Delivery Mediums) + Pillar 2: quiet-evidence (Metrology & Data) + Pillar 3: quiet-bridge (Presenter -> Audience Vector)
 ```
 
 1. **Pillar 1 — Qualitative Delivery Medium Physics & Shells (`skills/quiet-ui/`)**: Manages optical constraints, viewing distance, and chromatic rations across seven mediums (`Paper/Print` M1, `Editorial Web` M2, `Stateful Web App` M3, `Walk-Up Terminal` M4, `Ambient Kiosk` M5, `Collimated Optical HUD` M6, `Transparent Window Overlay` M7) via four semantic budgets (*Archival Proof* 90% neutral ink, *Pedagogical Flow*, *Decision Contrast*, *Quiet Cockpit* monochrome nominal state grounded in `ISA-101`, `FDA IEC 62366`, and `NASA-STD-3001`), plus zero-`!important` `@layer` CSS and shells (`N0`–`N4`).
@@ -357,7 +357,7 @@ Every OAW repository portal separates plain-language discovery, optional interac
 
 ---
 
-## 16. Workflow WF-11 — Anti-Retrofit Guardrail, Dev X-Ray & Behavioral Wiring Gates (v9.9.1)
+## 16. Workflow WF-11 — Anti-Retrofit Guardrail, Dev X-Ray & Behavioral Wiring Gates (v9.9.2)
 
 Every analytical figure, interactive workbench, and operational form MUST bind cleanly to real backend data contracts without cluttering end-user surfaces with developer chrome.
 
@@ -406,3 +406,8 @@ python3 -B skills/quiet-ui/scripts/audit_wiring_cdp.py docs/demo/index.html
 python3 -B skills/quiet-ui/scripts/audit_quiet_html.py docs/demo/index.html --wiring --cdp --allow-showcase-chrome
 ```
 
+### 16.4 Security Hardening & Lifecycle Baseline (`v9.9.2`)
+
+- **Loopback-by-Default URL Validation**: Audit URLs reject non-loopback targets unless `--allow-remote-url` is explicitly provided.
+- **OS Chrome Sandbox Preserved by Default**: Headless Chromium keeps the OS sandbox enabled unless explicitly opted out via `--no-chrome-sandbox` or `QUIET_CHROME_NO_SANDBOX=1`.
+- **Bounded DOM Scans & `QuietEvidence.destroy()` Teardown**: Static/CDP auditors enforce bounded DOM scan limits, and `QuietEvidence.destroy()` provides deterministic listener teardown.

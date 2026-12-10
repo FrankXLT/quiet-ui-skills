@@ -78,6 +78,7 @@ def bundle_stage_js(repo_root: Path) -> str:
     return "\n\n".join(
         (repo_root / rel).read_text(encoding="utf-8")
         for rel in (
+            "src/js/quiet-evidence-lifecycle.js",
             "src/js/evidence-runtime.js",
             "src/js/quiet-svg-chart-layout.js",
             "src/js/echarts-layers.js",

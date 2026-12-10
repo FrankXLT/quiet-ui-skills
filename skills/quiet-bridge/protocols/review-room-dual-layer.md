@@ -185,4 +185,4 @@ Before deploying a dual-layer review-room interface for a milestone board, verif
 - For analytical deep-dive metrology standards, see [../tempos/analytical-deep-dive.md](../tempos/analytical-deep-dive.md).
 - For pre-build intake protocols, see [grill-me-audience-intake.md](grill-me-audience-intake.md).
 - For adversarial red-team rubrics and hard block triggers, see [adversarial-murder-board.md](adversarial-murder-board.md).
-- For Quiet UI styling and container tokens, see [../../quiet-ui/SKILL.md](../../quiet-ui/SKILL.md).
+- For Quiet UI styling and container tokens, see `quiet-ui` (pillar `SKILL.md`).

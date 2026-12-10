@@ -264,7 +264,48 @@
     else if (svg.hasAttribute('data-v26-svg')) renderV26Box(svg, vw);
   }
 
-  var sharedRo = null, globalWired = false;
+  var sharedRo = null, _w2Mo = null, _w2StageMain = null, _w2Ctrl = null;
+  var winListenersBound = false, domReadyBound = false, destroyRegistered = false;
+  var _observedBoxes = new Set();
+
+  function getSvgSignal() {
+    var qe = global.QuietEvidence;
+    if (qe && typeof qe.getSignal === 'function') return qe.getSignal('quiet-wave2-svg');
+    if (!_w2Ctrl && typeof AbortController === 'function') _w2Ctrl = new AbortController();
+    return _w2Ctrl ? _w2Ctrl.signal : undefined;
+  }
+
+  function addEvt(target, type, fn, sig) {
+    if (!target || typeof target.addEventListener !== 'function') return;
+    if (sig) target.addEventListener(type, fn, { signal: sig });
+    else target.addEventListener(type, fn);
+  }
+
+  function destroySvgEngine() {
+    if (sharedRo) { sharedRo.disconnect(); sharedRo = null; }
+    if (_w2Mo) { _w2Mo.disconnect(); _w2Mo = null; }
+    if (_w2StageMain && _w2StageMain.dataset) delete _w2StageMain.dataset.w2SvgMo;
+    _w2StageMain = null;
+    if (typeof document !== 'undefined' && document && document.getElementById) {
+      var sm = document.getElementById('va-stage-main');
+      if (sm && sm.dataset) delete sm.dataset.w2SvgMo;
+    }
+    _observedBoxes.forEach(function (box) { if (box && box.dataset) delete box.dataset.w2SvgObserved; });
+    _observedBoxes.clear();
+    if (_w2Ctrl) { try { _w2Ctrl.abort(); } catch (_err) {} _w2Ctrl = null; }
+    winListenersBound = false;
+    domReadyBound = false;
+    destroyRegistered = false;
+  }
+
+  function ensureDestroyHook() {
+    if (destroyRegistered) return;
+    var qe = global.QuietEvidence;
+    if (qe && typeof qe.onDestroy === 'function') {
+      destroyRegistered = true;
+      qe.onDestroy(destroySvgEngine);
+    }
+  }
 
   function ensureRo() {
     if (!sharedRo && typeof ResizeObserver !== 'undefined') {
@@ -280,35 +321,48 @@
 
   function observeStageMain(doc) {
     var stageMain = doc && doc.getElementById ? doc.getElementById('va-stage-main') : null;
-    if (!stageMain || stageMain.dataset.w2SvgMo === '1' || typeof MutationObserver === 'undefined') return;
-    stageMain.dataset.w2SvgMo = '1';
-    var mo = new MutationObserver(function () { bootSvgEngine(doc); });
-    mo.observe(stageMain, { childList: true });
+    if (!stageMain || (stageMain.dataset && stageMain.dataset.w2SvgMo === '1') || typeof MutationObserver === 'undefined') return;
+    if (_w2Mo) { _w2Mo.disconnect(); _w2Mo = null; }
+    if (stageMain.dataset) stageMain.dataset.w2SvgMo = '1';
+    _w2StageMain = stageMain;
+    _w2Mo = new MutationObserver(function () { bootSvgEngine(doc); });
+    _w2Mo.observe(stageMain, { childList: true });
   }
 
   function bootSvgEngine(root) {
+    ensureDestroyHook();
     var doc = root || document, ro = ensureRo();
     if (doc && doc.querySelectorAll) {
       doc.querySelectorAll('.w2-svg-box').forEach(function (box) {
-        if (ro && box.dataset.w2SvgObserved !== '1') { box.dataset.w2SvgObserved = '1'; ro.observe(box); }
+        if (ro && box.dataset.w2SvgObserved !== '1') {
+          box.dataset.w2SvgObserved = '1';
+          _observedBoxes.add(box);
+          ro.observe(box);
+        }
         renderSvgBox(box);
       });
     }
     observeStageMain(doc);
-    if (!globalWired) {
-      globalWired = true;
-      global.addEventListener('resize', function () { refreshAll(); });
-      global.addEventListener('beforeprint', function () { refreshAll(1120); });
-      global.addEventListener('afterprint', function () {
+    if (!winListenersBound) {
+      winListenersBound = true;
+      var sig = getSvgSignal();
+      addEvt(global, 'resize', function () { refreshAll(); }, sig);
+      addEvt(global, 'beforeprint', function () { refreshAll(1120); }, sig);
+      addEvt(global, 'afterprint', function () {
         document.querySelectorAll('.w2-svg-box svg').forEach(function (s) { delete s.dataset.w2RenderedW; });
         refreshAll();
-      });
+      }, sig);
     }
   }
 
   global.QuietWave2Svg = { boot: bootSvgEngine, refresh: refreshAll, renderOne: renderSvgBox };
   if (typeof document !== 'undefined' && document) {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { bootSvgEngine(document); });
-    else bootSvgEngine(document);
+    ensureDestroyHook();
+    if (document.readyState === 'loading') {
+      if (!domReadyBound) {
+        domReadyBound = true;
+        addEvt(document, 'DOMContentLoaded', function () { bootSvgEngine(document); }, getSvgSignal());
+      }
+    } else bootSvgEngine(document);
   }
 })(typeof window !== 'undefined' ? window : globalThis);

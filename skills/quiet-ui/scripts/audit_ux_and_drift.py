@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+from audit_security_guards import sanitize_finding_text
 from audit_static_rules import find_closing_delim
 
 DEFAULT_CONTEXT_TEMPLATE = (
@@ -139,7 +140,7 @@ def _flush_css_decl(decl_parts: list[tuple[int, str]], source: str, errs: list[s
     if txt and not txt.startswith(("--", "@")) and ":" in txt:
         m = _RAW_COLOR_RE.search(_strip_var_fallbacks(txt.split(":", 1)[1]))
         if m:
-            errs.append(f"[TOKEN_BYPASS_HEX] {source}:{start_ln}: raw color '{m.group(0)}' outside tokens/themes; use CSS var(--*)")
+            errs.append(f"[TOKEN_BYPASS_HEX] {source}:{start_ln}: raw color '{sanitize_finding_text(m.group(0))}' outside tokens/themes; use CSS var(--*)")
 
 
 def audit_css_drift(css_text: str, source: str, errs: list[str]) -> None:
@@ -236,11 +237,11 @@ class _UXDriftParser(HTMLParser):
                 if ":" in decl:
                     p, v = (x.strip().lower() for x in decl.split(":", 1))
                     if p and not p.startswith("--") and not (p == "display" and v == "none") and (p in _INLINE_DRIFT_PROPS or _RAW_COLOR_RE.search(_strip_var_fallbacks(v))):
-                        self.errs.append(f"[INLINE_STYLE_SPRAWL] {self.source}:{line}: inline style sets '{p}' instead of utility/view class")
+                        self.errs.append(f"[INLINE_STYLE_SPRAWL] {self.source}:{line}: inline style sets '{sanitize_finding_text(p)}' instead of utility/view class")
                         break
         for sel in self.selectors:
             if _matches_selector_static(t, ad, sel):
-                self.errs.append(f"[BLOCKLIST_RESURRECTION] {self.source}:{line}: HTML matches blocklisted selector '{sel}'")
+                self.errs.append(f"[BLOCKLIST_RESURRECTION] {self.source}:{line}: HTML matches blocklisted selector '{sanitize_finding_text(sel)}'")
         if t not in _VOID_TAGS:
             self.tag_stack.append((t, ad))
 
@@ -260,7 +261,7 @@ class _UXDriftParser(HTMLParser):
         if not self._in_code and self.copy_res and data.strip() and not any(st in {"pre", "code"} for st, _ in self.tag_stack):
             for raw_copy, pat in self.copy_res:
                 if pat.search(data):
-                    self.errs.append(f"[BLOCKLIST_RESURRECTION] {self.source}:{self.getpos()[0]}: HTML text matches blocklisted copy '{raw_copy}'")
+                    self.errs.append(f"[BLOCKLIST_RESURRECTION] {self.source}:{self.getpos()[0]}: HTML text matches blocklisted copy '{sanitize_finding_text(raw_copy)}'")
 
     def close(self) -> None:
         super().close()
@@ -284,25 +285,26 @@ def audit_js_blocklist(js_text: str, source: str, context: dict[str, Any] | None
     for sel in context.get("blocklist_selectors") or ():
         name = sel[1:] if sel.startswith(("#", ".")) else sel
         if name and _whole_word_re(name).search(str_blob):
-            errs.append(f"[BLOCKLIST_RESURRECTION] {source}: JS references blocklisted selector '{sel}'")
+            errs.append(f"[BLOCKLIST_RESURRECTION] {source}: JS references blocklisted selector '{sanitize_finding_text(sel)}'")
     for term in context.get("blocklist_copy") or ():
         if _whole_word_re(term).search(str_blob):
-            errs.append(f"[BLOCKLIST_RESURRECTION] {source}: JS string matches blocklisted copy '{term}'")
+            errs.append(f"[BLOCKLIST_RESURRECTION] {source}: JS string matches blocklisted copy '{sanitize_finding_text(term)}'")
 
 
 CDP_UX_DRIFT_JS = r"""
 function auditDocV940(doc, win, ctxTag, opts) {
+  const _san = (raw) => (typeof _qeSanitize === 'function' ? _qeSanitize(raw) : String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48));
   const isShown = (el) => { for (let p = el; p && p.nodeType === 1; p = p.parentElement) if (p.hasAttribute('hidden') || win.getComputedStyle(p).display === 'none') return false; return true; };
   for (const el of doc.querySelectorAll('input, select, textarea')) {
     if (el.tagName === 'INPUT' && /^(hidden|submit|reset|button|image)$/i.test(el.type || 'text')) continue;
     const hasLab = (el.labels && el.labels.length > 0) || !!(el.getAttribute('aria-label') || '').trim() || !!(el.getAttribute('aria-labelledby') || '').trim() || !!(el.getAttribute('title') || '').trim();
-    if (!hasLab) pushErr(`[UNLABELED_FORM_CONTROL${ctxTag}] @${vw}px: <${el.tagName.toLowerCase()}> missing accessible label`);
+    if (!hasLab) pushErr(`[UNLABELED_FORM_CONTROL${ctxTag}] @${vw}px: <${_san(el.tagName).toLowerCase()}> missing accessible label`);
   }
   for (const box of doc.querySelectorAll('.va-empty-state[data-kind="filtered"], [data-empty-kind="filtered"]')) {
     if (!box.querySelector('button, a[href], [role="button"]')) pushErr(`[DEAD_END_ZERO_STATE${ctxTag}] @${vw}px: filtered zero-state missing Clear/Reset recovery action`);
   }
   for (const sel of (Array.isArray(opts && opts.blocklistSelectors) ? opts.blocklistSelectors : [])) {
-    try { if (sel && doc.querySelectorAll(sel).length > 0) pushErr(`[BLOCKLIST_RESURRECTION${ctxTag}] @${vw}px: DOM matches blocklisted selector '${sel}'`); } catch (_e) {}
+    try { if (sel && doc.querySelectorAll(sel).length > 0) pushErr(`[BLOCKLIST_RESURRECTION${ctxTag}] @${vw}px: DOM matches blocklisted selector '${_san(sel)}'`); } catch (_e) {}
   }
   const blkCopy = Array.isArray(opts && opts.blocklistCopy) ? opts.blocklistCopy : [];
   if (blkCopy.length && doc.body) {
@@ -311,7 +313,7 @@ function auditDocV940(doc, win, ctxTag, opts) {
     for (let tn; (tn = tw.nextNode()); ) {
       const pe = tn.parentElement;
       if (!pe || pe.closest('pre, code, script, style') || !isShown(pe)) continue;
-      for (const [term, reObj] of res) { if (reObj.test(tn.nodeValue || '')) pushErr(`[BLOCKLIST_RESURRECTION${ctxTag}] @${vw}px: DOM text matches blocklisted copy '${term}'`); }
+      for (const [term, reObj] of res) { if (reObj.test(tn.nodeValue || '')) pushErr(`[BLOCKLIST_RESURRECTION${ctxTag}] @${vw}px: DOM text matches blocklisted copy '${_san(term)}'`); }
     }
   }
 }

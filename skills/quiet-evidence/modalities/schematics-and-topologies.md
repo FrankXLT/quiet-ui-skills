@@ -204,5 +204,5 @@ Before emitting SVG markup:
 - Conditions & Envelopes: [../rigor/conditions-and-envelopes.md](../rigor/conditions-and-envelopes.md)
 - Tables & Matrices Modality: [tables-and-matrices.md](tables-and-matrices.md)
 - Waveforms & Timing Modality: [waveforms-and-timing.md](waveforms-and-timing.md)
-- Delivery Mediums: [../../quiet-ui/SKILL.md](../../quiet-ui/SKILL.md)
-- Audience Translation: [../../quiet-bridge/SKILL.md](../../quiet-bridge/SKILL.md)
+- Delivery Mediums: `quiet-ui` (pillar `SKILL.md`)
+- Audience Translation: `quiet-bridge` (pillar `SKILL.md`)

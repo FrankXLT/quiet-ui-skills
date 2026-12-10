@@ -5,11 +5,21 @@ from __future__ import annotations
 
 import fnmatch
 import re
+import sys
 import urllib.parse
 from pathlib import Path
 
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from audit_security_guards import sanitize_finding_text  # noqa: E402
+
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build"}
 VIEWPORTS: tuple[tuple[int, int], ...] = ((390, 844), (820, 1080), (1440, 900))
+MIN_FONT_PX = 11.0
+JSON_SAMPLE_KEY_LIMIT = 3
+JSON_SAMPLE_ITEM_LIMIT = 12
 WRAPPER_CLASS_HINTS = {"va-table-wrap", "qe-table-wrap", "table-wrap", "table-scroll", "overflow-x-auto"}
 EARLY_LAYER_NAMES = frozenset(
     {"reset", "base", "tokens", "shell", "archetypes", "views", "components", "cards", "chrome", "workspace"}
@@ -29,7 +39,7 @@ _HIDDEN_SEL_RE = re.compile(
 _DISPLAY_NONE_RE = re.compile(r"(?:^|;)\s*display\s*:\s*none\b", re.IGNORECASE)
 
 SELF_BADGE_RE = re.compile(
-    r"(?<![A-Za-z0-9_/-])\b(?:(?:v\d+(?:\.\d+)*|\d+\.\d+(?:\.\d+)*)\s*[·•|-]?\s*Quiet(?:[\s-]+UI)?|Quiet(?:[\s-]+UI)(?:\s+v\d|\s+Pillar|\s+Skills)?|Quiet-Evidence\s+L[1-3]|Pillar\s+[123]\s+M[1-7])\b(?![-_][A-Za-z0-9]|/)",
+    r"(?<![A-Za-z0-9_/-])\b(?:(?:v\d{1,4}(?:\.\d{1,4}){0,4}|\d{1,4}\.\d{1,4}(?:\.\d{1,4}){0,3})[·•| -]{0,3}Quiet(?:\s+UI|-UI)?|Quiet(?:\s+UI|-UI)(?:\s+v\d|\s+Pillar|\s+Skills)?|Quiet-Evidence\s+L[1-3]|Pillar\s+[123]\s+M[1-7])\b(?![-_][A-Za-z0-9]|/)",
     re.IGNORECASE,
 )
 BRAIN_TEXT_RE = re.compile(r"(?:\bbrain:[0-9a-z_-]{6,}\b|\.gemini/antigravity/brain/)", re.IGNORECASE)
@@ -231,7 +241,7 @@ def check_hidden_layer_css(clean_css: str, source: str, errs: list[str], *, laye
             if _DISPLAY_NONE_RE.search(body) and _HIDDEN_SEL_RE.search(sel) and lname not in flagged:
                 flagged.add(lname)
                 errs.append(
-                    f"[HIDDEN_LAYER] {source}: .hidden/[hidden] display:none placed in non-final '@layer {lname}' instead of terminal '@layer utilities'"
+                    f"[HIDDEN_LAYER] {source}: .hidden/[hidden] display:none placed in non-final '@layer {sanitize_finding_text(lname)}' instead of terminal '@layer utilities'"
                 )
 
 
@@ -241,8 +251,8 @@ def audit_css_text(css_text: str, source: str, errs: list[str], *, layer_order: 
     if _IMPORTANT_RE.search(clean_css):
         errs.append(f"[IMPORTANT] {source}: contains forbidden '!important' declaration")
     for m in _FONT_PX_RE.finditer(clean_css):
-        if float(m.group(1)) < 11.0:
-            errs.append(f"[FONT_FLOOR] {source}: hardcoded font-size {m.group(1)}px < 11px")
+        if float(m.group(1)) < MIN_FONT_PX:
+            errs.append(f"[FONT_FLOOR] {source}: hardcoded font-size {sanitize_finding_text(m.group(1))}px < {MIN_FONT_PX:g}px")
     if _CSS_FOOTER_COL_RE.search(clean_css):
         errs.append(f"[RAIL_FOOTER_CLUTTER] {source}: .va-rail-footer declares stacked flex-direction: column")
     check_hidden_layer_css(clean_css, source, errs, layer_order=layer_order)
@@ -309,7 +319,7 @@ def audit_js_text(js_text: str, source: str, errs: list[str]) -> None:
         return
     m_id = _BRAIN_JS_RE.search(js_text)
     if m_id:
-        errs.append(f"[INTERNAL_ID] {source}: exposes raw agent storage identifier '{m_id.group(0)[:40]}'")
+        errs.append(f"[INTERNAL_ID] {source}: exposes raw agent storage identifier '{sanitize_finding_text(m_id.group(0), 40)}'")
     if _NAMED_MOCK_ARR_RE.search(js_text) or has_demo_branch_mock_array(js_text):
         errs.append(f"[INLINE_MOCK_DATA] {source}: contains hardcoded inline demo/mock object array")
     if "quiet-cyclical" not in fname and "quiet-evidence-bundle" not in fname:
@@ -383,9 +393,9 @@ def audit_json_text(json_text: str, source: str, errs: list[str]) -> None:
         elif isinstance(node, list):
             if len(node) >= 2 and all(isinstance(el, dict) for el in node):
                 found_multi = True
-                if _DOC_ARRAY_KEY_RE.search(key) or any(_DOC_ARRAY_KEY_RE.search(str(ek)) for el in node[:3] for ek in el):
+                if _DOC_ARRAY_KEY_RE.search(key) or any(_DOC_ARRAY_KEY_RE.search(str(ek)) for el in node[:JSON_SAMPLE_KEY_LIMIT] for ek in el):
                     has_doc_key = True
-            for el in node[:12]:
+            for el in node[:JSON_SAMPLE_ITEM_LIMIT]:
                 if isinstance(el, (dict, list)):
                     stack.append((key, el))
     if not found_multi:
@@ -398,6 +408,3 @@ def audit_json_text(json_text: str, source: str, errs: list[str]) -> None:
 
 DENSITY_WORDS = _DENSITY_WORDS
 FOOTER_BANNED_RE = _FOOTER_BANNED_RE
-
-
-

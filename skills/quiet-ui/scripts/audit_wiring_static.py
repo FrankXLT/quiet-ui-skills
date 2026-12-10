@@ -12,6 +12,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
+from audit_security_guards import sanitize_finding_text  # noqa: E402
 from audit_static_rules import SKIP_DIRS, find_closing_delim, resolve_asset_detail  # noqa: E402
 
 _VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
@@ -32,7 +33,7 @@ _FLT_AT_RE, _FLT_PH_RE, _PICK_HINT_RE = re.compile(r"^data-(?:[a-z0-9_-]+-)?filt
 _STR_CMT_RE = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:\\.|[^`\\])*`|//[^\n]*|/\*[\s\S]*?\*/")
 _BUILTINS = frozenset("if for while switch catch function return typeof void delete new throw await alert confirm prompt Number String Boolean Array Object Math Date JSON RegExp parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame fetch URL FormData CustomEvent Event console eval Function".split())
 _RT_RE = re.compile(r"\b(?:QuietCardExport\s*\.|QuietWave2Backing\b|QuietWave2Runtime\b|QuietWave2Svg\b|QuietV11Solver\b|QuietSvgLayout\b)")
-_MUT_RE = re.compile(r"(?:createElementNS\s*\(\s*['\"]http://www\.w3\.org/2000/svg['\"]|(?:\.setAttribute|setAttrs)\s*\([^;{}]*(?:['\"](?:d|points|cx|cy|r|x|y|x1|y1|x2|y2|width|height|transform|viewBox)['\"]|\{\s*(?:d|points|cx|cy|x1|y1)\s*:)|(?:querySelector(?:All)?|getElementById)\s*\([^)]*(?:path|polyline|circle|rect|line|polygon|svg)[^)]*\)[.\s\S]{0,120}(?:setAttribute|innerHTML|replaceChildren|appendChild|removeChild))")
+_MUT_RE = re.compile(r"(?:createElementNS\s*\(\s*['\"][^'\"]{0,80}/2000/svg['\"]|(?:\.setAttribute|setAttrs)\s*\([^;{}]*(?:['\"](?:d|points|cx|cy|r|x|y|x1|y1|x2|y2|width|height|transform|viewBox)['\"]|\{\s*(?:d|points|cx|cy|x1|y1)\s*:)|(?:querySelector(?:All)?|getElementById)\s*\([^)]*(?:path|polyline|circle|rect|line|polygon|svg)[^)]*\)[\s\S]{0,120}(?:setAttribute|innerHTML|replaceChildren|appendChild|removeChild))")
 
 
 def _mask_js(js: str) -> tuple[str, str]:
@@ -217,7 +218,7 @@ class _WiringDOMParser(HTMLParser):
         txt = " ".join("".join(node["cap"] or ()).split()).strip() if node["cap"] is not None else ""
         if node["cap"] is not None:
             if (t in {"option", "button"} or "va-pill" in node["cls"]) and not self._in_code() and (m := _STUB_RE.search(txt)):
-                self.errs.append(f"[STUB_PLACEHOLDER_OPTION] {self.source}:{line}: <{t}> contains placeholder '{m.group(0)}'")
+                self.errs.append(f"[STUB_PLACEHOLDER_OPTION] {self.source}:{line}: <{t}> contains placeholder '{sanitize_finding_text(m.group(0))}'")
             if (t == "button" or ad.get("role", "").lower() == "button") and not self._any_hidden() and not self._is_hidden(ad):
                 lbl = (txt or ad.get("aria-label", "") or ad.get("title", "")).strip().lower()
                 if lbl and (bar_uid := next((n["uid"] for n in reversed(self.stack) if n["uid"] in self.action_bars), None)) is not None:
@@ -226,11 +227,11 @@ class _WiringDOMParser(HTMLParser):
                 self.receipt_globals.add(rf)
                 if (fig := self._top("fig")) is not None: fig["receipt"][rf] = txt
             if node["in_svg_text"] and txt and not _UNIT_RE.search(txt) and _AX_RE.match(re.sub(r"[→↑↓←:]+$", "", txt).strip()):
-                self.errs.append(f"[UNITLESS_GENERIC_AXIS] {self.source}:{line}: SVG axis label '{txt}' lacks physical units")
+                self.errs.append(f"[UNITLESS_GENERIC_AXIS] {self.source}:{line}: SVG axis label '{sanitize_finding_text(txt)}' lacks physical units")
         if node["uid"] in self.action_bars:
             seen_b: set[tuple[str, tuple[tuple[str, str], ...]]] = set()
             for bl, lbl, sig in self.action_bars[node["uid"]]:
-                if (lbl, sig) in seen_b: self.errs.append(f"[PLACEBO_DUPLICATE_CONTROL] {self.source}:{bl}: duplicate button '{lbl}' in action bar")
+                if (lbl, sig) in seen_b: self.errs.append(f"[PLACEBO_DUPLICATE_CONTROL] {self.source}:{bl}: duplicate button '{sanitize_finding_text(lbl)}' in action bar")
                 seen_b.add((lbl, sig))
         if node["is_pane"] and node["primary_btns"] > 1:
             self.errs.append(f"[MULTI_PRIMARY_BUTTON_PANE] {self.source}:{line}: .va-pane has {node['primary_btns']} (>1) primary buttons")
@@ -249,17 +250,17 @@ class _WiringDOMParser(HTMLParser):
         except ValueError: payload = None
         if not isinstance(payload, dict) or (require_rows and not isinstance(payload.get("rows"), list)):
             msg = "missing/invalid .qe-export-payload rows" if require_rows else "invalid .qe-export-payload JSON"
-            self.errs.append(f"[PLOT_TABLE_JSON_MISMATCH] {self.source}:{fig['line']}: card '{fig['id']}' {msg}"); return None
+            self.errs.append(f"[PLOT_TABLE_JSON_MISMATCH] {self.source}:{fig['line']}: card '{sanitize_finding_text(fig['id'])}' {msg}"); return None
         self._collect_payload_keys(payload)
         return payload
 
     def _validate_figure(self, fig: dict[str, Any]) -> None:
-        fid, ln, bui = fig["id"], fig["line"], fig["backing_ui"]
+        fid, ln, bui = sanitize_finding_text(fig["id"]), fig["line"], fig["backing_ui"]
         raw_t = str(fig["truncated"]).strip() if fig["truncated"] is not None else None
         cap = int(raw_t) if (raw_t and raw_t.isdigit()) else None
         if bui in {"none", "export"} or (bui == "" and not any((fig["has_view"], fig["has_actions"], fig["has_receipt"], fig["has_tbl"], fig["has_json"]))):
             if (bui == "none" and any((fig["has_view"], fig["has_actions"], fig["has_tbl"], fig["has_json"], fig["has_receipt"]))) or (bui == "export" and any((fig["has_view"], fig["has_tbl"], fig["has_json"], fig["has_receipt"]))):
-                self.errs.append(f"[ANTI_RETROFIT_CHROME_LEAK] {self.source}:{ln}: card '{fid}' has backing-ui='{bui}' with unexpected tab/action/table/json/receipt chrome")
+                self.errs.append(f"[ANTI_RETROFIT_CHROME_LEAK] {self.source}:{ln}: card '{fid}' has backing-ui='{sanitize_finding_text(bui)}' with unexpected tab/action/table/json/receipt chrome")
             if fig["payload"] is None or (payload := self._parse_fig_payload(fig, require_rows=False)) is None: return
             sc = (payload.get("receipt") or {}).get("sample_count") if isinstance(payload.get("receipt"), dict) else None
             if isinstance(payload.get("rows"), list) and not isinstance(sc, bool) and isinstance(sc, (int, float)) and sc >= 0 and raw_t is None and int(sc) != len(payload["rows"]):
@@ -389,7 +390,7 @@ def _check_schema_contracts(parser: _WiringDOMParser, schema_path: Path | None, 
     for ln, fp, f_sch, tag in parser.field_paths:
         if f_sch is None and tag != "output": continue
         if (sch := reg.get(f_sch or "") or default_sch) is not None and not _schema_has_path(sch, fp, defs):
-            errs.append(f"[SCHEMA_FIELD_DRIFT] {source}:{ln}: data-field-path '{fp}' absent from schema '{f_sch or 'default'}'")
+            errs.append(f"[SCHEMA_FIELD_DRIFT] {source}:{ln}: data-field-path '{sanitize_finding_text(fp)}' absent from schema '{sanitize_finding_text(f_sch or 'default')}'")
     surfaced = {fp for _, fp, _, _ in parser.field_paths} | parser.output_names | parser.payload_keys | parser.form_attrs | parser.receipt_globals
     for fp in list(surfaced): surfaced.update(".".join(fp.split(".")[:i]) for i in range(1, len(fp.split("."))))
     checks = {id(v): (k, v) for k, v in inline_entries}
@@ -399,7 +400,7 @@ def _check_schema_contracts(parser: _WiringDOMParser, schema_path: Path | None, 
     for sname, sch in checks.values():
         for req in _collect_required(sch, defs):
             if req not in surfaced and not any(s.startswith(req + ".") for s in surfaced):
-                errs.append(f"[SCHEMA_REQUIRED_FIELD_DROPPED] {source}: required schema surface field '{req}' ({sname}) absent in DOM/payload")
+                errs.append(f"[SCHEMA_REQUIRED_FIELD_DROPPED] {source}: required schema surface field '{sanitize_finding_text(req)}' ({sanitize_finding_text(sname)}) absent in DOM/payload")
 
 
 def audit_wiring_html(html_text: str, source: str, *, base_dir: Path | None = None, web_root: Path | None = None, mount_prefixes: dict[str, Path] | None = None, schema_path: Path | None = None, allow_showcase_chrome: bool = False) -> list[str]:

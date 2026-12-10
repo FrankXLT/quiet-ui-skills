@@ -2,6 +2,16 @@
 
 All notable changes to **Quiet UI Skills** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [9.9.2] - 2026-12-09
+
+### Security
+- **Pillar 1 Audit Security Guards (`audit_security_guards.py`)**: Enforced loopback-by-default URL validation (`--allow-remote-url` opt-in), preserved the OS Chrome sandbox by default (`--no-chrome-sandbox` / `QUIET_CHROME_NO_SANDBOX=1` opt-out), and added bounded DOM scans across auditor passes.
+
+### Changed
+- **Pillar 2 `QuietEvidence` Lifecycle & Series Bounds**: Added `QuietEvidence.destroy()` listener teardown and enforced `seriesA`/`seriesB` bounds checks.
+- **Compiler Hardening & AST Naming**: Renamed `compute_math_ast` for explicit AST-based math evaluation, added `bitfield_compiler` bounds checking and `redact_values` support, and introduced compiler named constants.
+- **Skill Manifests & Cross-Skill Prose/Link Hygiene**: Standardized `Apache-2.0` license and `compatibility:` headers across skill manifests and completed prose and link hygiene updates across all 3 skills (`quiet-ui`, `quiet-evidence`, `quiet-bridge`) and `docs/WORKFLOWS.md`.
+
 ## [9.9.1] - 2026-12-08
 
 ### Added

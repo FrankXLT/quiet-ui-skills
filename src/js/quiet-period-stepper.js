@@ -2,6 +2,58 @@
 (function (root) {
   'use strict';
 
+  var _docBound = false;
+  var _localCtrl = null;
+  var _destroyHooked = false;
+  var _reposRaf = 0;
+  var _fallbackMounted = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+  function getLifecycleSignal() {
+    var qe = root.QuietEvidence;
+    if (qe && typeof qe.getSignal === 'function') return qe.getSignal('quiet-period-stepper');
+    if (!_localCtrl || (_localCtrl.signal && _localCtrl.signal.aborted)) {
+      _localCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+      if (_localCtrl && qe && typeof qe.registerController === 'function') qe.registerController(_localCtrl);
+    }
+    return _localCtrl ? _localCtrl.signal : undefined;
+  }
+
+  function evOpts(sig, capture) {
+    if (capture) return sig ? { capture: true, signal: sig } : true;
+    return sig ? { signal: sig } : undefined;
+  }
+
+  function markEl(el, attr) {
+    if (!el) return false;
+    var qe = root.QuietEvidence;
+    if (qe && typeof qe.markMounted === 'function') {
+      if (attr && el.getAttribute && el.getAttribute(attr) === '1') return false;
+      return qe.markMounted(el, attr);
+    }
+    if (_fallbackMounted) {
+      if (_fallbackMounted.has(el)) return false;
+      _fallbackMounted.add(el);
+    }
+    if (attr && el.getAttribute && el.getAttribute(attr) === '1') return false;
+    if (attr && el.setAttribute) el.setAttribute(attr, '1');
+    return true;
+  }
+
+  function registerDestroyHook() {
+    var qe = root.QuietEvidence;
+    if (_destroyHooked || !qe || typeof qe.onDestroy !== 'function') return;
+    _destroyHooked = true;
+    qe.onDestroy(function () {
+      if (_localCtrl && typeof _localCtrl.abort === 'function') { try { _localCtrl.abort(); } catch (_e) {} }
+      _localCtrl = null;
+      _docBound = false;
+      _destroyHooked = false;
+      if (_reposRaf && typeof root.cancelAnimationFrame === 'function') root.cancelAnimationFrame(_reposRaf);
+      _reposRaf = 0;
+      _fallbackMounted = typeof WeakSet === 'function' ? new WeakSet() : null;
+    });
+  }
+
   function positionPopover(trigger, popover) {
     if (!trigger || !popover) return;
     var hasLinkedAnchor = popover.hasAttribute('popover') && popover.id &&
@@ -22,9 +74,9 @@
     var left = Math.max(8, Math.min(vw - popW - 8, anchorX));
     var spaceBelow = vh - tr.bottom - 12;
     var spaceAbove = tr.top - 12;
-    var top;
-    if (popH <= spaceBelow || spaceBelow >= spaceAbove) top = Math.max(8, Math.min(vh - popH - 8, tr.bottom + 6));
-    else top = Math.max(8, tr.top - popH - 6);
+    var top = (popH <= spaceBelow || spaceBelow >= spaceAbove)
+      ? Math.max(8, Math.min(vh - popH - 8, tr.bottom + 6))
+      : Math.max(8, tr.top - popH - 6);
     popover.style.left = Math.round(left) + 'px';
     popover.style.top = Math.round(top) + 'px';
   }
@@ -36,9 +88,7 @@
 
   function closeOtherPopovers(doc, exceptStepper) {
     if (!doc) return;
-    doc.querySelectorAll('.va-period-stepper').forEach(function (st) {
-      if (st !== exceptStepper) closePopover(st, false);
-    });
+    doc.querySelectorAll('.va-period-stepper').forEach(function (st) { if (st !== exceptStepper) closePopover(st, false); });
   }
 
   function closePopover(stepper, restoreFocus) {
@@ -53,10 +103,7 @@
     if (pop.hasAttribute('popover') && typeof pop.hidePopover === 'function') {
       try { if (pop.matches(':is(:popover-open, .\\:popover-open)')) pop.hidePopover(); } catch (_e) {}
     }
-    if (trigger) {
-      trigger.setAttribute('aria-expanded', 'false');
-      if (restoreFocus) trigger.focus({ preventScroll: true });
-    }
+    if (trigger) { trigger.setAttribute('aria-expanded', 'false'); if (restoreFocus) trigger.focus({ preventScroll: true }); }
   }
 
   function openPopover(stepper, focusFirst) {
@@ -118,9 +165,7 @@
     stepper.dataset.value = val;
     if (item.dataset.mode) stepper.dataset.mode = item.dataset.mode;
     else delete stepper.dataset.mode;
-    stepper.querySelectorAll('.va-preset-item').forEach(function (b) {
-      b.setAttribute('aria-checked', b === item ? 'true' : 'false');
-    });
+    stepper.querySelectorAll('.va-preset-item').forEach(function (b) { b.setAttribute('aria-checked', b === item ? 'true' : 'false'); });
     var bounds = hasCorpusConfig(stepper) ? syncBoundedState(stepper, 0, false) : null;
     if (!bounds) {
       var lblEl = stepper.querySelector('[data-period-label]');
@@ -136,49 +181,52 @@
   }
 
   function bindStepper(stepper) {
-    if (!stepper || stepper.dataset.quietBound === '1') return;
-    stepper.dataset.quietBound = '1';
+    if (!markEl(stepper, 'data-quiet-bound')) return;
     if (hasCorpusConfig(stepper)) syncBoundedState(stepper, 0, false);
     var doc = stepper.ownerDocument;
+    var sig = getLifecycleSignal();
+    var opt = evOpts(sig);
     var trigger = stepper.querySelector('.va-period-trigger');
     var pop = stepper.querySelector('.va-preset-popover');
     if (trigger && pop) {
       var isNativeLinked = pop.hasAttribute('popover') && !!pop.id && trigger.getAttribute('popovertarget') === pop.id;
-      if (isNativeLinked) {
-        pop.removeAttribute('hidden');
-        pop.addEventListener('toggle', function (ev) {
-          var opening = ev && ev.newState === 'open';
-          pop.dataset.open = opening ? 'true' : 'false';
-          trigger.setAttribute('aria-expanded', opening ? 'true' : 'false');
-          if (opening) {
-            closeOtherPopovers(doc, stepper);
-            positionPopover(trigger, pop);
-          }
-        });
-      } else {
-        trigger.addEventListener('click', function (ev) {
-          if (isPopOpen(pop)) closePopover(stepper, false);
-          else openPopover(stepper, ev.detail === 0);
-        });
+      if (markEl(pop, 'data-quiet-bound')) {
+        if (isNativeLinked) {
+          pop.removeAttribute('hidden');
+          pop.addEventListener('toggle', function (ev) {
+            var opening = ev && ev.newState === 'open';
+            pop.dataset.open = opening ? 'true' : 'false';
+            trigger.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            if (opening) { closeOtherPopovers(doc, stepper); positionPopover(trigger, pop); }
+          }, opt);
+        }
+        pop.addEventListener('keydown', function (ev) {
+          var items = [].slice.call(pop.querySelectorAll('.va-preset-item:not(:disabled)'));
+          if (ev.key === 'Escape') { ev.preventDefault(); closePopover(stepper, true); return; }
+          if (!items.length) return;
+          var idx = items.indexOf(doc.activeElement);
+          if (ev.key === 'ArrowDown') { ev.preventDefault(); items[(idx + 1) % items.length].focus(); }
+          else if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(idx - 1 + items.length) % items.length].focus(); }
+          else if (ev.key === 'Home') { ev.preventDefault(); items[0].focus(); }
+          else if (ev.key === 'End') { ev.preventDefault(); items[items.length - 1].focus(); }
+        }, opt);
+        pop.addEventListener('click', function (ev) {
+          var item = ev.target && ev.target.closest ? ev.target.closest('.va-preset-item') : null;
+          if (item) applyPresetChoice(stepper, item);
+        }, opt);
       }
-      trigger.addEventListener('keydown', function (ev) {
-        if (ev.key === 'ArrowDown') { ev.preventDefault(); openPopover(stepper, true); }
-        else if (ev.key === 'Escape') { closePopover(stepper, true); }
-      });
-      pop.addEventListener('keydown', function (ev) {
-        var items = [].slice.call(pop.querySelectorAll('.va-preset-item:not(:disabled)'));
-        if (ev.key === 'Escape') { ev.preventDefault(); closePopover(stepper, true); return; }
-        if (!items.length) return;
-        var idx = items.indexOf(doc.activeElement);
-        if (ev.key === 'ArrowDown') { ev.preventDefault(); items[(idx + 1) % items.length].focus(); }
-        else if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(idx - 1 + items.length) % items.length].focus(); }
-        else if (ev.key === 'Home') { ev.preventDefault(); items[0].focus(); }
-        else if (ev.key === 'End') { ev.preventDefault(); items[items.length - 1].focus(); }
-      });
-      pop.addEventListener('click', function (ev) {
-        var item = ev.target && ev.target.closest ? ev.target.closest('.va-preset-item') : null;
-        if (item) applyPresetChoice(stepper, item);
-      });
+      if (markEl(trigger, 'data-quiet-bound')) {
+        if (!isNativeLinked) {
+          trigger.addEventListener('click', function (ev) {
+            if (isPopOpen(pop)) closePopover(stepper, false);
+            else openPopover(stepper, ev.detail === 0);
+          }, opt);
+        }
+        trigger.addEventListener('keydown', function (ev) {
+          if (ev.key === 'ArrowDown') { ev.preventDefault(); openPopover(stepper, true); }
+          else if (ev.key === 'Escape') { closePopover(stepper, true); }
+        }, opt);
+      }
     }
     stepper.addEventListener('click', function (ev) {
       var stepBtn = ev.target && ev.target.closest ? ev.target.closest('[data-period-step]') : null;
@@ -197,7 +245,7 @@
           stepper.dispatchEvent(new root.CustomEvent('quiet:period-change', { bubbles: true, detail: tDet }));
         }
       }
-    });
+    }, opt);
   }
 
   function expandActiveBranches(rail) {
@@ -242,29 +290,19 @@
           }
         }
       });
-      if (hiddenKids.length) {
-        var btn = doc.createElement('button');
-        btn.type = 'button';
-        btn.className = 'va-tree-more';
-        btn.textContent = '+ Show ' + hiddenKids.length + ' older…';
-        grp.appendChild(btn);
-      }
+      if (hiddenKids.length) grp.appendChild(Object.assign(doc.createElement('button'), { type: 'button', className: 'va-tree-more', textContent: '+ Show ' + hiddenKids.length + ' older…' }));
     });
   }
 
   function getBackdropFor(rail, doc) {
-    if (rail && rail.nextElementSibling && rail.nextElementSibling.classList && rail.nextElementSibling.classList.contains('va-drawer-backdrop')) {
-      return rail.nextElementSibling;
-    }
+    var next = rail && rail.nextElementSibling;
+    if (next && next.classList && next.classList.contains('va-drawer-backdrop')) return next;
     return doc ? doc.querySelector('.va-drawer-backdrop') : null;
   }
 
   function getTriggersFor(rail, doc) {
     if (!rail || !doc) return [];
-    if (rail.id) {
-      return [].slice.call(doc.querySelectorAll('[aria-controls="' + rail.id + '"], [data-rail-trigger="' + rail.id + '"]'));
-    }
-    return [].slice.call(doc.querySelectorAll('[data-rail-trigger=""]'));
+    return [].slice.call(doc.querySelectorAll(rail.id ? '[aria-controls="' + rail.id + '"], [data-rail-trigger="' + rail.id + '"]' : '[data-rail-trigger=""]'));
   }
 
   function setRailOpen(rail, backdrop, open, restoreFocus) {
@@ -275,23 +313,20 @@
     var doc = rail.ownerDocument;
     var isOverlay = rail.dataset.mode === 'overlay' || (root.innerWidth || 1200) < 1080;
     var bd = backdrop || getBackdropFor(rail, doc);
-    if (bd) {
-      var showBd = !!(open && isOverlay);
-      bd.dataset.open = showBd ? 'true' : 'false';
-      bd.classList.toggle('is-open', showBd);
-    }
+    if (bd) { var showBd = !!(open && isOverlay); bd.dataset.open = showBd ? 'true' : 'false'; bd.classList.toggle('is-open', showBd); }
     var trigs = getTriggersFor(rail, doc);
     trigs.forEach(function (btn) { btn.setAttribute('aria-expanded', open ? 'true' : 'false'); });
     if (!open && restoreFocus && trigs[0] && typeof trigs[0].focus === 'function') trigs[0].focus({ preventScroll: true });
   }
 
   function bindRail(rail) {
-    if (!rail || rail.dataset.quietBound === '1') return;
-    rail.dataset.quietBound = '1';
+    if (!markEl(rail, 'data-quiet-bound')) return;
     applyTreeChildCaps(rail);
-    var doc = rail.ownerDocument;
+    var doc = rail.ownerDocument, sig = getLifecycleSignal(), opt = evOpts(sig);
     var backdrop = getBackdropFor(rail, doc);
-    if (backdrop) backdrop.addEventListener('click', function () { setRailOpen(rail, backdrop, false, true); });
+    if (backdrop && markEl(backdrop, 'data-quiet-bound')) {
+      backdrop.addEventListener('click', function () { setRailOpen(rail, backdrop, false, true); }, opt);
+    }
     rail.addEventListener('click', function (ev) {
       var moreBtn = ev.target && ev.target.closest ? ev.target.closest('.va-tree-more') : null;
       if (moreBtn) {
@@ -299,11 +334,7 @@
         if (grp) {
           var firstShown = null;
           [].slice.call(grp.children).forEach(function (el) {
-            if (el.hidden && el.dataset.treeOverflow === '1') {
-              el.hidden = false;
-              delete el.dataset.treeOverflow;
-              if (!firstShown) firstShown = el;
-            }
+            if (el.hidden && el.dataset.treeOverflow === '1') { el.hidden = false; delete el.dataset.treeOverflow; if (!firstShown) firstShown = el; }
           });
           moreBtn.remove();
           var focusEl = firstShown && (firstShown.matches('button, a') ? firstShown : firstShown.querySelector('button, a'));
@@ -316,8 +347,7 @@
         ev.stopPropagation();
         var exp = caret.getAttribute('aria-expanded') === 'true';
         caret.setAttribute('aria-expanded', exp ? 'false' : 'true');
-        var row = caret.closest('.va-tree-row');
-        var next = row ? row.nextElementSibling : null;
+        var row = caret.closest('.va-tree-row'), next = row ? row.nextElementSibling : null;
         var sub = (next && (next.classList.contains('va-tree-group') || next.classList.contains('va-tree-children'))) ? next : null;
         if (sub) sub.hidden = exp;
         return;
@@ -325,109 +355,94 @@
       var dest = ev.target && ev.target.closest ? ev.target.closest('.va-tree-dest') : null;
       if (dest) {
         rail.querySelectorAll('.va-tree-dest').forEach(function (d) { d.removeAttribute('aria-current'); d.classList.remove('is-active'); });
-        dest.setAttribute('aria-current', 'page');
-        dest.classList.add('is-active');
+        dest.setAttribute('aria-current', 'page'); dest.classList.add('is-active');
         if (rail.dataset.mode === 'overlay' || (root.innerWidth || 1200) < 1080) setRailOpen(rail, backdrop, false, false);
-        if (typeof root.CustomEvent === 'function') {
-          rail.dispatchEvent(new root.CustomEvent('quiet:tree-navigate', { bubbles: true, detail: { target: dest.dataset.target || '', label: dest.textContent.trim() } }));
-        }
+        if (typeof root.CustomEvent === 'function') rail.dispatchEvent(new root.CustomEvent('quiet:tree-navigate', { bubbles: true, detail: { target: dest.dataset.target || '', label: dest.textContent.trim() } }));
         return;
       }
       if (ev.target && ev.target.closest && ev.target.closest('[data-rail-close]')) setRailOpen(rail, backdrop, false, true);
-    });
+    }, opt);
   }
 
   function bindModalSheets(scope) {
     if (!scope || !scope.querySelectorAll) return;
     if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+      var opt = evOpts(getLifecycleSignal());
       scope.querySelectorAll('dialog.va-modal-sheet[closedby="any"]').forEach(function (dlg) {
-        if (dlg.dataset.quietClosedBy === '1') return;
-        dlg.dataset.quietClosedBy = '1';
+        if (!markEl(dlg, 'data-quiet-closed-by')) return;
         var pressedOut = false;
         var outside = function (ev) {
           if (ev.target !== dlg || (ev.button != null && ev.button !== 0)) return false;
           var r = dlg.getBoundingClientRect();
           return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
         };
-        dlg.addEventListener('pointerdown', function (ev) { pressedOut = outside(ev); });
-        dlg.addEventListener('pointercancel', function () { pressedOut = false; });
-        dlg.addEventListener('pointerup', function (ev) { if (pressedOut && outside(ev)) dlg.close(); pressedOut = false; });
+        dlg.addEventListener('pointerdown', function (ev) { pressedOut = outside(ev); }, opt);
+        dlg.addEventListener('pointercancel', function () { pressedOut = false; }, opt);
+        dlg.addEventListener('pointerup', function (ev) { if (pressedOut && outside(ev)) dlg.close(); pressedOut = false; }, opt);
       });
     }
   }
 
-  var _docBound = false;
+  function installGlobalListeners() {
+    if (_docBound || !root.document) return;
+    _docBound = true;
+    var doc = root.document, sig = getLifecycleSignal(), opt = evOpts(sig);
+    doc.addEventListener('click', function (ev) {
+      var openDlgBtn = ev.target && ev.target.closest ? ev.target.closest('[data-dialog-open]') : null;
+      if (openDlgBtn) {
+        bindModalSheets(doc);
+        doc.querySelectorAll('.va-period-stepper').forEach(function (st) { closePopover(st, false); });
+        var dlg = doc.getElementById(openDlgBtn.dataset.dialogOpen);
+        if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+        return;
+      }
+      var closeDlgBtn = ev.target && ev.target.closest ? ev.target.closest('[data-dialog-close]') : null;
+      if (closeDlgBtn) { var parentDlg = closeDlgBtn.closest('dialog'); if (parentDlg && typeof parentDlg.close === 'function') parentDlg.close(); return; }
+      var trig = ev.target && ev.target.closest ? ev.target.closest('[data-rail-trigger]') : null;
+      if (trig) {
+        var targetId = trig.getAttribute('aria-controls') || trig.dataset.railTrigger;
+        var rail = targetId ? doc.getElementById(targetId) : doc.querySelector('.va-side-rail');
+        if (rail) setRailOpen(rail, getBackdropFor(rail, doc), !(rail.dataset.open === 'true' || rail.classList.contains('is-open')), false);
+      }
+      doc.querySelectorAll('.va-period-stepper').forEach(function (st) { if (!st.contains(ev.target)) closePopover(st, false); });
+    }, opt);
+    doc.addEventListener('keydown', function (ev) {
+      if (doc.querySelector('dialog.va-modal-sheet[open], dialog:modal') || ev.key !== 'Escape') return;
+      doc.querySelectorAll('.va-period-stepper').forEach(function (st) { closePopover(st, true); });
+      doc.querySelectorAll('.va-side-rail[data-open="true"], .va-side-rail.is-open').forEach(function (r) { setRailOpen(r, getBackdropFor(r, doc), false, true); });
+    }, opt);
+    var repositionOpen = function () {
+      if (_reposRaf) return;
+      var rafFn = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : function (fn) { fn(); return 0; };
+      _reposRaf = rafFn(function () {
+        _reposRaf = 0;
+        doc.querySelectorAll('.va-period-stepper').forEach(function (st) {
+          var pop = st.querySelector('.va-preset-popover'), trig = st.querySelector('.va-period-trigger');
+          if (pop && trig && isPopOpen(pop)) positionPopover(trig, pop);
+        });
+      });
+    };
+    if (typeof root.addEventListener === 'function') root.addEventListener('resize', repositionOpen, opt);
+    doc.addEventListener('scroll', repositionOpen, evOpts(sig, true));
+  }
+
   function boot(container) {
+    registerDestroyHook();
     var scope = container && container.querySelectorAll ? container : (root.document || null);
     if (!scope) return;
     scope.querySelectorAll('[data-period-stepper], .va-period-stepper').forEach(bindStepper);
     scope.querySelectorAll('.va-side-rail').forEach(bindRail);
     bindModalSheets(scope);
-    if (!_docBound && root.document) {
-      _docBound = true;
-      var doc = root.document;
-      doc.addEventListener('click', function (ev) {
-        var openDlgBtn = ev.target && ev.target.closest ? ev.target.closest('[data-dialog-open]') : null;
-        if (openDlgBtn) {
-          bindModalSheets(doc);
-          doc.querySelectorAll('.va-period-stepper').forEach(function (st) { closePopover(st, false); });
-          var dlg = doc.getElementById(openDlgBtn.dataset.dialogOpen);
-          if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
-          return;
-        }
-        var closeDlgBtn = ev.target && ev.target.closest ? ev.target.closest('[data-dialog-close]') : null;
-        if (closeDlgBtn) {
-          var parentDlg = closeDlgBtn.closest('dialog');
-          if (parentDlg && typeof parentDlg.close === 'function') parentDlg.close();
-          return;
-        }
-        var trig = ev.target && ev.target.closest ? ev.target.closest('[data-rail-trigger]') : null;
-        if (trig) {
-          var targetId = trig.getAttribute('aria-controls') || trig.dataset.railTrigger;
-          var rail = targetId ? doc.getElementById(targetId) : doc.querySelector('.va-side-rail');
-          if (rail) setRailOpen(rail, getBackdropFor(rail, doc), !(rail.dataset.open === 'true' || rail.classList.contains('is-open')), false);
-        }
-        doc.querySelectorAll('.va-period-stepper').forEach(function (st) {
-          if (!st.contains(ev.target)) closePopover(st, false);
-        });
-      });
-      doc.addEventListener('keydown', function (ev) {
-        if (doc.querySelector('dialog.va-modal-sheet[open], dialog:modal')) return;
-        if (ev.key === 'Escape') {
-          doc.querySelectorAll('.va-period-stepper').forEach(function (st) { closePopover(st, true); });
-          doc.querySelectorAll('.va-side-rail[data-open="true"], .va-side-rail.is-open').forEach(function (r) {
-            setRailOpen(r, getBackdropFor(r, doc), false, true);
-          });
-        }
-      });
-      var reposRaf = 0;
-      var repositionOpen = function () {
-        if (reposRaf) return;
-        var rafFn = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : function (fn) { fn(); return 0; };
-        reposRaf = rafFn(function () {
-          reposRaf = 0;
-          doc.querySelectorAll('.va-period-stepper').forEach(function (st) {
-            var pop = st.querySelector('.va-preset-popover');
-            var trig = st.querySelector('.va-period-trigger');
-            if (pop && trig && isPopOpen(pop)) positionPopover(trig, pop);
-          });
-        });
-      };
-      if (typeof root.addEventListener === 'function') root.addEventListener('resize', repositionOpen);
-      doc.addEventListener('scroll', repositionOpen, true);
-    }
+    installGlobalListeners();
   }
 
+  registerDestroyHook();
   if (root.document) {
-    if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { boot(root.document); });
+    if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { boot(root.document); }, evOpts(getLifecycleSignal()));
     else boot(root.document);
   }
 
-  var stepperApi = {
-    boot: boot, openPopover: openPopover, closePopover: closePopover, applyPresetChoice: applyPresetChoice,
-    positionPopover: positionPopover, resolveWindowBounds: resolveWindowBounds, formatPresetLabel: formatPresetLabel,
-    setPeriodMode: setPeriodMode, syncBoundedState: syncBoundedState,
-  };
+  var stepperApi = { boot: boot, openPopover: openPopover, closePopover: closePopover, applyPresetChoice: applyPresetChoice, positionPopover: positionPopover, resolveWindowBounds: resolveWindowBounds, formatPresetLabel: formatPresetLabel, setPeriodMode: setPeriodMode, syncBoundedState: syncBoundedState };
   var railApi = { boot: boot, setRailOpen: setRailOpen, expandActiveBranches: expandActiveBranches, applyTreeChildCaps: applyTreeChildCaps };
   root.QuietPeriodStepper = stepperApi;
   root.QuietRailTree = railApi;

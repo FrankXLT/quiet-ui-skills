@@ -1,9 +1,9 @@
 {
   "name": "quiet-ui-skills",
   "displayName": "Quiet UI Skills",
-  "description": "Quiet UI v9.9.1 3-pillar suite (quiet-ui, quiet-evidence, quiet-bridge): Zero-Chrome End-User Default (backing_ui='none') with Anti-Retrofit Rule, Format-Agnostic Opt-In Dev X-Ray (?quiet_inspect=1 / Alt+Shift+I across dto/table/markdown/form/solver), reusable OAW 3-route project-site shell (/, demo/, docs/), searchable plain-language docs, 1280x640 social card generator, 26-view interactive studio, 53-specimen Component Library, reference Plot | Table | JSON + 4-fact Connection Receipt, Schema-Bound Form Binding, behavioral-only WF-11 3-pass wiring gates, and starter kits.",
+  "description": "Quiet UI v9.9.2 3-pillar suite (quiet-ui, quiet-evidence, quiet-bridge): Zero-Chrome End-User Default (backing_ui='none') with Anti-Retrofit Rule, Format-Agnostic Opt-In Dev X-Ray (?quiet_inspect=1 / Alt+Shift+I across dto/table/markdown/form/solver), reusable OAW 3-route project-site shell (/, demo/, docs/), searchable plain-language docs, 1280x640 social card generator, 26-view interactive studio, 53-specimen Component Library, reference Plot | Table | JSON + 4-fact Connection Receipt, Schema-Bound Form Binding, behavioral-only WF-11 3-pass wiring gates, hardened local loopback auditing, OS-sandboxed Chrome checks, bounded bitfields/series, listener teardown, and starter kits.",
   "logo": "assets/logo.svg",
-  "version": "9.9.1",
+  "version": "9.9.2",
   "suggestedPrompts": [
     "Turn these engineering notes and metrics into a clean Quiet UI page",
     "Compile calibrated plots, bitfields, or sequence/N2/fault-tree SVG schematics from structured JSON",

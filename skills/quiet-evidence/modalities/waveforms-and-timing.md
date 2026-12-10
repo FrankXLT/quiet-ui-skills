@@ -188,4 +188,4 @@ Before emitting SVG markup or Canvas paths:
 - Scales & Uncertainty: [../rigor/scales-ticks-and-uncertainty.md](../rigor/scales-ticks-and-uncertainty.md)
 - Bitfields & Registers Modality: [bitfields-and-registers.md](bitfields-and-registers.md)
 - Analytical Plots Modality: [analytical-and-spectral-plots.md](analytical-and-spectral-plots.md)
-- Delivery Mediums: [../../quiet-ui/SKILL.md](../../quiet-ui/SKILL.md)
+- Delivery Mediums: `quiet-ui` (pillar `SKILL.md`)

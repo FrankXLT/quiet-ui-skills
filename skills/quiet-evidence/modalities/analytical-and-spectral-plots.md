@@ -188,4 +188,4 @@ Before emitting SVG or Canvas renders:
 - NIST Metrology & Units: [../rigor/metrology-and-nist-units.md](../rigor/metrology-and-nist-units.md)
 - Scales & Uncertainty: [../rigor/scales-ticks-and-uncertainty.md](../rigor/scales-ticks-and-uncertainty.md)
 - Waveforms & Timing Modality: [waveforms-and-timing.md](waveforms-and-timing.md)
-- Delivery Mediums: [../../quiet-ui/SKILL.md](../../quiet-ui/SKILL.md)
+- Delivery Mediums: `quiet-ui` (pillar `SKILL.md`)

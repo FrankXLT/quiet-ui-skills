@@ -8,8 +8,16 @@ import time
 from html.parser import HTMLParser
 from typing import Any
 
+from audit_security_guards import sanitize_finding_text
+
+_WIDE_VIEWPORT_W = 1920
+_WIDE_VIEWPORT_H = 1080
+_WIDE_SETTLE_SEC = 0.08
+_MAX_CHROME_RATIO = 0.25
+_MIN_TREE_INDENT_PX = 8
+
 GRAMMAR_LEAK_RE = re.compile(r"(?:^|[^0-9.,])\b1\s+(?:messages|msgs)\b", re.IGNORECASE)
-STEM_STUTTER_RE = re.compile(r"\b([a-z0-9][a-z0-9._-]{1,64})\s*[·•|/]\s*\1@", re.IGNORECASE)
+STEM_STUTTER_RE = re.compile(r"\b([a-z0-9][a-z0-9._-]{1,64})\s{0,4}[·•|/]\s{0,4}\1@", re.IGNORECASE)
 
 
 class _TextLeakParser(HTMLParser):
@@ -41,7 +49,7 @@ class _TextLeakParser(HTMLParser):
                 continue
             m = pat.search(data)
             if m:
-                self.errs.append(f"[RAW_SLUG_OR_GRAMMAR_LEAK] {self.source}:{self.getpos()[0]}: {desc} '{m.group(0).strip()}'")
+                self.errs.append(f"[RAW_SLUG_OR_GRAMMAR_LEAK] {self.source}:{self.getpos()[0]}: {desc} '{sanitize_finding_text(m.group(0), max_len=48)}'")
 
 
 def audit_workbench_static(html_text: str, source: str, errs: list[str]) -> None:
@@ -52,8 +60,12 @@ def audit_workbench_static(html_text: str, source: str, errs: list[str]) -> None
 
 
 CDP_WORKBENCH_PROBES_JS = r"""
+const _WB_WIDE_VIEWPORT_W = __WIDE_VIEWPORT_W__;
+const _WB_MAX_CHROME_RATIO = __MAX_CHROME_RATIO__;
+const _WB_MIN_TREE_INDENT_PX = __MIN_TREE_INDENT_PX__;
+const _wbSanitize = (raw, maxLen = 48) => (typeof _qeSanitize === 'function' ? _qeSanitize(raw, maxLen) : String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLen));
 const GRAMMAR_LEAK_CDP_RE = /(?:^|[^0-9.,])\b1\s+(?:messages|msgs)\b/i;
-const STEM_STUTTER_CDP_RE = /\b([a-z0-9][a-z0-9._-]{1,64})\s*[·•|/]\s*\1@/i;
+const STEM_STUTTER_CDP_RE = /\b([a-z0-9][a-z0-9._-]{1,64})\s{0,4}[·•|/]\s{0,4}\1@/i;
 
 function textStartEdge(el, win, isRtl) {
   const cs = win.getComputedStyle(el);
@@ -73,7 +85,7 @@ function auditDocV940Workbench(doc, win, ctxTag, opts) {
   };
   const isRtl = ((doc.documentElement && doc.documentElement.dir) || doc.dir || '').toLowerCase() === 'rtl';
 
-  if (vw >= 1920) {
+  if (vw >= _WB_WIDE_VIEWPORT_W) {
     for (const st of doc.querySelectorAll('.va-stage')) {
       if (!isVis(st, win.getComputedStyle(st)) || !notHiddenAnc(st)) continue;
       const wb = st.querySelector('.va-workbench-panes');
@@ -162,9 +174,9 @@ function auditDocV940Workbench(doc, win, ctxTag, opts) {
       const cEl = ch.matches('.va-tree-dest') ? ch : (ch.querySelector('.va-tree-label, .va-tree-dest > span:first-child, .va-tree-dest') || ch);
       if (!cEl || !isTreeLayoutVisible(cEl)) continue;
       const cEdge = textStartEdge(cEl, win, isRtl);
-      const badIndent = isRtl ? (cEdge > pEdge - 8) : (cEdge < pEdge + 8);
+      const badIndent = isRtl ? (cEdge > pEdge - _WB_MIN_TREE_INDENT_PX) : (cEdge < pEdge + _WB_MIN_TREE_INDENT_PX);
       if (badIndent) {
-        pushErr(`[TREE_INDENT_INVERSION${ctxTag}] @${vw}px: expanded tree child (${cEdge.toFixed(1)}px) not indented >=8px past parent (${pEdge.toFixed(1)}px)`);
+        pushErr(`[TREE_INDENT_INVERSION${ctxTag}] @${vw}px: expanded tree child (${cEdge.toFixed(1)}px) not indented >=${_WB_MIN_TREE_INDENT_PX}px past parent (${pEdge.toFixed(1)}px)`);
         break;
       }
     }
@@ -200,8 +212,8 @@ function auditDocV940Workbench(doc, win, ctxTag, opts) {
         else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
       }
       const chromeH = merged.reduce((acc, [s, e]) => acc + (e - s), 0);
-      if (chromeH > win.innerHeight * 0.25) {
-        pushErr(`[CHROME_HEIGHT_BUDGET${ctxTag}] @${vw}px: top chrome/corridor height=${chromeH.toFixed(0)}px > 25% of ${win.innerHeight}px`);
+      if (chromeH > win.innerHeight * _WB_MAX_CHROME_RATIO) {
+        pushErr(`[CHROME_HEIGHT_BUDGET${ctxTag}] @${vw}px: top chrome/corridor height=${chromeH.toFixed(0)}px > ${Math.round(_WB_MAX_CHROME_RATIO * 100)}% of ${win.innerHeight}px`);
       }
     }
   }
@@ -217,13 +229,13 @@ function auditDocV940Workbench(doc, win, ctxTag, opts) {
       const sHit = (!gHit && val.includes('@') && STEM_STUTTER_CDP_RE.test(val)) ? val.match(STEM_STUTTER_CDP_RE) : null;
       const m = gHit || sHit;
       if (m) {
-        pushErr(`[RAW_SLUG_OR_GRAMMAR_LEAK${ctxTag}] @${vw}px: copy leak '${m[0].trim()}'`);
+        pushErr(`[RAW_SLUG_OR_GRAMMAR_LEAK${ctxTag}] @${vw}px: copy leak '${_wbSanitize(m[0], 48)}'`);
         break;
       }
     }
   }
 }
-"""
+""".replace("__WIDE_VIEWPORT_W__", str(_WIDE_VIEWPORT_W)).replace("__MAX_CHROME_RATIO__", str(_MAX_CHROME_RATIO)).replace("__MIN_TREE_INDENT_PX__", str(_MIN_TREE_INDENT_PX))
 
 
 def probe_workbench_1920(driver: Any, url: str, theme: str, payload: dict[str, Any], audit_js: str) -> list[str]:
@@ -231,7 +243,9 @@ def probe_workbench_1920(driver: Any, url: str, theme: str, payload: dict[str, A
     has_wb = bool(driver.execute_script("return !!document.querySelector('.va-stage .va-workbench-panes');"))
     if not has_wb:
         return []
-    driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": 1920, "height": 1080, "deviceScaleFactor": 1, "mobile": False})
-    time.sleep(0.08)
+    driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": _WIDE_VIEWPORT_W, "height": _WIDE_VIEWPORT_H, "deviceScaleFactor": 1, "mobile": False})
+    time.sleep(_WIDE_SETTLE_SEC)
     raw_errs = driver.execute_script(audit_js, payload) or []
-    return [f"[{url} theme={theme}] {e}" for e in raw_errs if "[WORKBENCH_STAGE_TUNNEL" in str(e)]
+    safe_url = sanitize_finding_text(url, max_len=200)
+    safe_th = sanitize_finding_text(theme, max_len=24)
+    return [f"[{safe_url} theme={safe_th}] {sanitize_finding_text(e, max_len=240)}" for e in raw_errs if "[WORKBENCH_STAGE_TUNNEL" in str(e)]

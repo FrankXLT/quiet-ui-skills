@@ -187,5 +187,5 @@ Before emitting component templates:
 - NIST Metrology & Units: [../rigor/metrology-and-nist-units.md](../rigor/metrology-and-nist-units.md)
 - Conditions & Envelopes: [../rigor/conditions-and-envelopes.md](../rigor/conditions-and-envelopes.md)
 - Tables & Matrices Modality: [tables-and-matrices.md](tables-and-matrices.md)
-- Delivery Mediums: [../../quiet-ui/SKILL.md](../../quiet-ui/SKILL.md)
-- Audience Translation: [../../quiet-bridge/SKILL.md](../../quiet-bridge/SKILL.md)
+- Delivery Mediums: `quiet-ui` (pillar `SKILL.md`)
+- Audience Translation: `quiet-bridge` (pillar `SKILL.md`)

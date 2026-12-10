@@ -11,16 +11,18 @@ from typing import Callable
 _MAX_EXPR_LEN = 512
 _MAX_DEPTH = 32
 _MAX_NODES = 128
+_MAX_POW_EXP = 1000.0
+_MAX_POW_LOG10 = 300.0
 
 
 def _safe_pow(base: float, exp: float) -> float:
     if not (math.isfinite(base) and math.isfinite(exp)):
         raise ValueError("Non-finite exponent operand")
-    if abs(exp) > 1000.0:
+    if abs(exp) > _MAX_POW_EXP:
         raise ValueError("Exponent out of bounds")
     if base < 0.0 and not float(exp).is_integer():
         raise ValueError("Fractional power of negative base")
-    if abs(base) > 1.0 and exp * math.log10(abs(base)) > 300.0:
+    if abs(base) > 1.0 and exp * math.log10(abs(base)) > _MAX_POW_LOG10:
         raise ValueError("Power overflow")
     res = float(math.pow(base, exp))
     if not math.isfinite(res):
@@ -106,7 +108,7 @@ def _eval_node(node: ast.AST, env: dict[str, float], depth: int, counter: list[i
     raise ValueError(f"Unsupported AST node in equation: {type(node).__name__}")
 
 
-def eval_equation(expr: str, **variables: float) -> float:
+def compute_math_ast(expr: str, **variables: float) -> float:
     """Evaluate mathematical expression (supports `^` power and `math` funcs)."""
     if not isinstance(expr, str) or not expr.strip() or len(expr) > _MAX_EXPR_LEN:
         raise ValueError("Invalid or oversized equation expression")

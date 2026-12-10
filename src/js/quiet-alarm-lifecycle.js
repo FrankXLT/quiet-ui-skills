@@ -3,8 +3,43 @@
 (function (global) {
   'use strict';
 
+  if (global.__quietAlarmLifecycleInit) return;
+  global.__quietAlarmLifecycleInit = true;
+
   var INSTANCES = [];
   var PHASES = Object.assign(Object.create(null), { nominal: 1, approaching: 2, unack: 3, ack: 4 });
+  var localCtrl = null;
+  var localMounted = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var wiredDocs = typeof Set === 'function' ? new Set() : null;
+
+  function getSig() {
+    var qe = global.QuietEvidence;
+    if (qe && typeof qe.getSignal === 'function') return qe.getSignal('quiet-alarm-lifecycle');
+    if (typeof AbortController === 'function') {
+      if (!localCtrl || (localCtrl.signal && localCtrl.signal.aborted)) localCtrl = new AbortController();
+      return localCtrl.signal;
+    }
+    return undefined;
+  }
+
+  function listenOpts() {
+    var sig = getSig();
+    return sig ? { signal: sig } : undefined;
+  }
+
+  function markEl(el, attrName) {
+    if (!el) return false;
+    var qe = global.QuietEvidence;
+    if (qe && typeof qe.markMounted === 'function') return qe.markMounted(el, attrName);
+    if (localMounted) {
+      if (localMounted.has(el)) return false;
+      localMounted.add(el);
+      return true;
+    }
+    if (el.__vaElWired) return false;
+    el.__vaElWired = true;
+    return true;
+  }
 
   function getTrace() {
     return global.QuietAlarmTrace || {};
@@ -117,7 +152,7 @@
         '</div>' +
       '</div>';
     var ackBtn = el.querySelector('[data-alarm-ack]');
-    if (ackBtn) ackBtn.addEventListener('click', function () { acknowledge(inst, true); });
+    if (ackBtn && markEl(ackBtn, 'data-alarm-ack-mounted')) ackBtn.addEventListener('click', function () { acknowledge(inst, true); }, listenOpts());
   }
 
   function renderBanner(host, inst) {
@@ -150,15 +185,17 @@
         extra +
       '</div>' +
       '<div class="va-alarm-banner-right">' + benchCtrl + btns + '</div>';
+    var opts = listenOpts();
     var rep = bn.querySelector('[data-alarm-replay]');
-    if (rep) rep.addEventListener('click', function () { replay(inst, true); });
+    if (rep && markEl(rep, 'data-alarm-replay-mounted')) rep.addEventListener('click', function () { replay(inst, true); }, opts);
     var rst = bn.querySelector('[data-alarm-reset]');
-    if (rst) rst.addEventListener('click', function () { setPhase(inst, 'nominal', true, '[data-alarm-replay]'); });
+    if (rst && markEl(rst, 'data-alarm-reset-mounted')) rst.addEventListener('click', function () { setPhase(inst, 'nominal', true, '[data-alarm-replay]'); }, opts);
     bn.querySelectorAll('[data-alarm-jump]').forEach(function (jb) {
+      if (!markEl(jb, 'data-alarm-jump-mounted')) return;
       jb.addEventListener('click', function () {
         var targetPh = jb.getAttribute('data-alarm-jump');
         setPhase(inst, targetPh, true, targetPh === 'unack' ? '[data-alarm-ack]' : '[data-alarm-jump="' + targetPh + '"]');
-      });
+      }, opts);
     });
   }
 
@@ -302,9 +339,9 @@
   }
 
   function bindHandoffLinks(doc) {
+    var opts = listenOpts();
     doc.querySelectorAll('a[data-quiet-handoff-world][data-quiet-handoff-view]').forEach(function (a) {
-      if (a.__vaHandoffWired) return;
-      a.__vaHandoffWired = true;
+      if (!markEl(a, 'data-alarm-handoff-mounted')) return;
       a.addEventListener('click', function (ev) {
         var w = a.getAttribute('data-quiet-handoff-world'), v = a.getAttribute('data-quiet-handoff-view');
         try {
@@ -314,28 +351,36 @@
             global.parent.QuietStudioPortalV9.openExamples(w, v);
           }
         } catch (_e) {}
-      });
+      }, opts);
     });
+  }
+
+  function registerDestroyHook() {
+    var qe = global.QuietEvidence;
+    if (qe && typeof qe.onDestroy === 'function') qe.onDestroy(teardown);
   }
 
   function boot(docRef) {
     var doc = docRef || global.document;
     if (!doc) return;
+    registerDestroyHook();
     destroyAll(doc);
     doc.querySelectorAll('.va-alarm-console[data-alarm-config]').forEach(function (h) { mountHost(h, doc); });
     bindHandoffLinks(doc);
     if (!doc.__vaVisWired) {
       doc.__vaVisWired = true;
+      if (wiredDocs) wiredDocs.add(doc);
+      var opts = listenOpts();
       doc.addEventListener('visibilitychange', function () {
         INSTANCES.forEach(function (inst) {
           if (inst.doc === doc && inst.host.isConnected && !doc.hidden && inst.phase === 'unack') renderTakeover(inst.host, inst);
         });
-      });
+      }, opts);
       var win = doc.defaultView || global;
       if (win && win.addEventListener) {
         win.addEventListener('beforeprint', function () {
           INSTANCES.forEach(function (inst) { if (inst.doc === doc && inst.phase === 'unack') acknowledge(inst, false); });
-        });
+        }, opts);
       }
     }
   }
@@ -351,6 +396,23 @@
     }
   }
 
+  function teardown() {
+    destroyAll();
+    if (localCtrl && typeof localCtrl.abort === 'function') {
+      try { localCtrl.abort(); } catch (_e) {}
+      localCtrl = null;
+    }
+    if (wiredDocs) {
+      wiredDocs.forEach(function (d) { try { d.__vaVisWired = false; } catch (_e) {} });
+      wiredDocs.clear();
+    }
+    if (global.document) {
+      try { global.document.__vaVisWired = false; } catch (_e) {}
+    }
+    if (typeof WeakSet === 'function') localMounted = new WeakSet();
+    global.__quietAlarmLifecycleInit = false;
+  }
+
   global.QuietAlarmLifecycle = {
     boot: boot,
     destroyAll: destroyAll,
@@ -359,8 +421,10 @@
     acknowledge: function (host) { if (host && host.__vaAlarmInst) acknowledge(host.__vaAlarmInst, false); }
   };
 
+  registerDestroyHook();
+
   if (global.document) {
-    if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', function () { boot(global.document); });
+    if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', function () { boot(global.document); }, listenOpts());
     else boot(global.document);
   }
 })(typeof window !== 'undefined' ? window : this);

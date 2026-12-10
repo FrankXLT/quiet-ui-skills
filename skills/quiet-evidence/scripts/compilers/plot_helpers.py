@@ -7,7 +7,7 @@ import math
 import re
 from typing import Any
 
-from .math_eval import eval_equation
+from .math_eval import compute_math_ast
 from .svg_labels import halo_text, render_marker
 from .tokens_and_scales import (
     compute_linear_125_scale,
@@ -118,7 +118,7 @@ def sample_model_points(
             env.setdefault(alias, xv)
         env["x"] = xv
         try:
-            yv = eval_equation(eq_rhs, **env)
+            yv = compute_math_ast(eq_rhs, **env)
             if math.isfinite(yv):
                 pts.append((xv, yv))
         except Exception:
@@ -197,7 +197,7 @@ def compute_normalized_residuals(series: list[dict[str, Any]], log_x: bool = Fal
                 env.setdefault(alias, xv)
             env["x"] = xv
             try:
-                rv = (yv - eval_equation(eq_rhs, **env)) / max(uv, 1e-30)
+                rv = (yv - compute_math_ast(eq_rhs, **env)) / max(uv, 1e-30)
             except (ValueError, ArithmeticError):
                 continue
         else:

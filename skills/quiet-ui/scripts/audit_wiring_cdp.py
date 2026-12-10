@@ -14,14 +14,22 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-_CHROME_FLAGS = (
-    "--headless=new", "--ozone-platform=headless", "--disable-gpu", "--disable-vulkan",
-    "--use-gl=angle", "--use-angle=swiftshader-webgl", "--no-sandbox", "--disable-dev-shm-usage",
+if (_sd := str(Path(__file__).resolve().parent)) not in sys.path:
+    sys.path.insert(0, _sd)
+from audit_security_guards import (  # noqa: E402
+    JS_SECURITY_HELPERS, configure_driver_timeouts, resolve_chrome_flags,
+    sanitize_finding_text, validate_url_target,
 )
+
 _SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".venv", "venv"})
 _VIEWPORT_HEIGHTS = {390: 844, 900: 900, 1440: 900}
+_LOAD_SETTLE_SEC = 0.28
+_RESIZE_SETTLE_SEC = 0.14
+_PERTURB_SETTLE_SEC = 0.08
+_RESET_SETTLE_SEC = 0.05
 
-_WIRING_LAYOUT_JS = r"""
+_WIRING_LAYOUT_JS = JS_SECURITY_HELPERS + "\n" + r"""
+const _BORDER_LEAK_PX = 0.05, _HIDDEN_HEIGHT_LEAK_PX = 1.0, _TABLE_SCROLL_TOL_PX = 2;
 const vw = Number(arguments[0] || window.innerWidth || 1440), errs = [];
 const isVis = (el, cs) => {
   if (!el || !cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') === 0) return false;
@@ -37,8 +45,8 @@ const notHiddenAnc = (el, win) => {
 function auditDocWiring(doc, win, curVw, ctxTag) {
   for (const card of doc.querySelectorAll('.va-figure-card, .qe-figure, .va-qe-card')) {
     if (card.closest('.va-xray-root, .va-xray-popover') || !notHiddenAnc(card, win) || !isVis(card, win.getComputedStyle(card))) continue;
-    const bui = (card.dataset.backingUi || '').trim().toLowerCase();
-    const cid = card.id || card.getAttribute('data-qe-card') || 'figure-card';
+    const bui = _qeSanitize(card.dataset.backingUi || '', 32).toLowerCase();
+    const cid = _qeSanitize(card.id || card.getAttribute('data-qe-card') || 'figure-card') || 'figure-card';
     const payloadEl = card.querySelector('script.qe-export-payload');
     let payloadObj = null;
     if (payloadEl) {
@@ -115,21 +123,21 @@ function auditDocWiring(doc, win, curVw, ctxTag) {
     const cs = win.getComputedStyle(panel);
     if (cs.display === 'none') continue;
     const btw = parseFloat(cs.borderTopWidth || '0'), h = panel.getBoundingClientRect().height;
-    if (btw > 0.05 || h > 1.0) errs.push(`[HIDDEN_UNTIL_FOUND_BORDER_LEAK${ctxTag}] @${curVw}px: borderTop=${btw.toFixed(1)}px height=${h.toFixed(1)}px`);
+    if (btw > _BORDER_LEAK_PX || h > _HIDDEN_HEIGHT_LEAK_PX) errs.push(`[HIDDEN_UNTIL_FOUND_BORDER_LEAK${ctxTag}] @${curVw}px: borderTop=${btw.toFixed(1)}px height=${h.toFixed(1)}px`);
   }
   if (curVw >= 1280) {
     for (const wrap of doc.querySelectorAll('.va-workbench-panes .va-table-wrap, .va-workbench-panes .v24-table-scroll')) {
       if (wrap.closest('.va-xray-root, .va-xray-popover') || !notHiddenAnc(wrap, win) || !isVis(wrap, win.getComputedStyle(wrap))) continue;
       const tbl = wrap.querySelector('table');
-      if (tbl && wrap.clientWidth > 0 && tbl.scrollWidth > wrap.clientWidth + 2) errs.push(`[DESKTOP_TABLE_HORIZONTAL_SCROLL${ctxTag}] @${curVw}px: scrollWidth=${tbl.scrollWidth} > clientWidth=${wrap.clientWidth}`);
+      if (tbl && wrap.clientWidth > 0 && tbl.scrollWidth > wrap.clientWidth + _TABLE_SCROLL_TOL_PX) errs.push(`[DESKTOP_TABLE_HORIZONTAL_SCROLL${ctxTag}] @${curVw}px: scrollWidth=${tbl.scrollWidth} > clientWidth=${wrap.clientWidth}`);
     }
   }
   for (const card of doc.querySelectorAll('.va-workbench-panes .va-pane .va-card')) {
     if (card.closest('.va-xray-root, .va-xray-popover') || !notHiddenAnc(card, win) || !isVis(card, win.getComputedStyle(card))) continue;
     const cs = win.getComputedStyle(card), btw = parseFloat(cs.borderTopWidth || '0');
-    const otherZero = ['Right', 'Bottom', 'Left'].every((s) => parseFloat(cs['border' + s + 'Width'] || '0') <= 0.05);
+    const otherZero = ['Right', 'Bottom', 'Left'].every((s) => parseFloat(cs['border' + s + 'Width'] || '0') <= _BORDER_LEAK_PX);
     const sibHair = btw > 0 && otherZero && card.previousElementSibling && card.previousElementSibling.matches('.va-card, .w2-card');
-    if ((!sibHair && btw > 0.05) || (cs.boxShadow && cs.boxShadow !== 'none')) errs.push(`[NESTED_WORKBENCH_CARD_BORDER${ctxTag}] @${curVw}px: .va-pane .va-card borderTop=${cs.borderTopWidth} boxShadow=${cs.boxShadow}`);
+    if ((!sibHair && btw > _BORDER_LEAK_PX) || (cs.boxShadow && cs.boxShadow !== 'none')) errs.push(`[NESTED_WORKBENCH_CARD_BORDER${ctxTag}] @${curVw}px: .va-pane .va-card borderTop=${_qeSanitize(cs.borderTopWidth, 24)} boxShadow=${_qeSanitize(cs.boxShadow, 48)}`);
   }
   for (const wb of doc.querySelectorAll('.va-workbench-panes[data-sheet-open="true"]')) {
     if (!notHiddenAnc(wb, win) || !isVis(wb, win.getComputedStyle(wb))) continue;
@@ -154,7 +162,7 @@ if (portal && isVis(portal, window.getComputedStyle(portal))) {
 return errs;
 """
 
-_WIRING_PERTURB_JS = r"""
+_WIRING_PERTURB_JS = JS_SECURITY_HELPERS + "\n" + r"""
 const action = arguments[0], argA = arguments[1], argB = arguments[2];
 const SCOPED_SEL = '[data-wf11-perturb], #v11-shock-chips button[aria-pressed="false"], #v06-bin-chips button[aria-pressed="false"], #v26-growth, [data-v24-filter="critical"], [data-v22-scope-select]';
 const inXrayUi = (el) => Boolean(el.closest('.va-xray-popover') || el.matches('.va-xray-pill, .va-xray-close, .va-xray-copy') || (el.closest('.va-xray-root') && el.id !== 'va-xray-btn'));
@@ -257,7 +265,15 @@ function resetPerturb(st, win) {
 const targets = getTargets();
 if (action === 'discover') {
   const items = [];
-  targets.forEach((t, ti) => discoverControls(t.doc, t.win).forEach((el, ci) => items.push({ ti, ci, tag: t.tag, label: (el.id || el.getAttribute('aria-label') || el.textContent || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 32) })));
+  targets.forEach((t, ti) => {
+    const cleanTag = _qeSanitize(t.tag, 32);
+    discoverControls(t.doc, t.win).forEach((el, ci) => items.push({
+      ti,
+      ci,
+      tag: cleanTag ? ' ' + cleanTag : '',
+      label: _qeSanitize(el.id || el.getAttribute('aria-label') || el.textContent || el.tagName, 32),
+    }));
+  });
   return items;
 }
 if (action === 'perturb') {
@@ -299,7 +315,7 @@ class _SafeHTTPHandler(SimpleHTTPRequestHandler):
         return
 
 
-def _build_driver() -> Any:
+def _build_driver(no_chrome_sandbox: bool = False) -> Any:
     """Create headless Chromium WebDriver with SwiftShader rendering flags."""
     from selenium import webdriver
     from selenium.webdriver.chrome.options import Options
@@ -308,10 +324,12 @@ def _build_driver() -> Any:
     opts = Options()
     if os.environ.get("CHROME_BIN"):
         opts.binary_location = os.environ["CHROME_BIN"]
-    for arg in _CHROME_FLAGS:
+    for arg in resolve_chrome_flags(no_chrome_sandbox=no_chrome_sandbox):
         opts.add_argument(arg)
     driver_bin = os.environ.get("CHROMEDRIVER_BIN")
-    return webdriver.Chrome(service=Service(executable_path=driver_bin), options=opts) if driver_bin else webdriver.Chrome(options=opts)
+    driver = webdriver.Chrome(service=Service(executable_path=driver_bin), options=opts) if driver_bin else webdriver.Chrome(options=opts)
+    configure_driver_timeouts(driver)
+    return driver
 
 
 def _discover_html_files(target_path: Path) -> list[Path]:
@@ -325,38 +343,61 @@ def _discover_html_files(target_path: Path) -> list[Path]:
 def probe_causal_perturbation(driver: Any, url: str, vw: int) -> list[str]:
     """Perturb scoped WF-11 controls and assert Plot, Payload, Output, or Table+JSON+Receipt mutation."""
     errs: list[str] = []
+    safe_url = sanitize_finding_text(url, max_len=240)
     for item in driver.execute_script(_WIRING_PERTURB_JS, "discover") or []:
         if not driver.execute_script(_WIRING_PERTURB_JS, "perturb", item["ti"], item["ci"]):
             continue
-        time.sleep(0.08)
+        time.sleep(_PERTURB_SETTLE_SEC)
         verdict = driver.execute_script(_WIRING_PERTURB_JS, "verify_reset")
-        time.sleep(0.05)
+        time.sleep(_RESET_SETTLE_SEC)
         if verdict and not verdict.get("ok"):
-            errs.append(f"[{url}] [CAUSAL_PERTURBATION_NOOP{item['tag']}] @{vw}px: control '{item['label']}' had no Plot, Payload, Output, or Table+JSON+Receipt mutation")
+            raw_tag = sanitize_finding_text(item.get("tag", ""), max_len=32)
+            tag_suffix = f" {raw_tag}" if raw_tag else ""
+            label = sanitize_finding_text(item.get("label", ""), max_len=48)
+            errs.append(
+                f"[{safe_url}] [CAUSAL_PERTURBATION_NOOP{tag_suffix}] @{vw}px: "
+                f"control '{label}' had no Plot, Payload, Output, or Table+JSON+Receipt mutation"
+            )
     return errs
 
 
 def _audit_url(driver: Any, url: str, ordered_vps: tuple[int, ...], allow_showcase_chrome: bool) -> list[str]:
     errs: list[str] = []
+    safe_url = sanitize_finding_text(url, max_len=240)
     driver.get(url)
-    time.sleep(0.28)
+    time.sleep(_LOAD_SETTLE_SEC)
     perturb_vps = {ordered_vps[0], ordered_vps[-1], 1440, 390}
     for vw in ordered_vps:
         vh = _VIEWPORT_HEIGHTS.get(vw, 900)
         driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": vw, "height": vh, "deviceScaleFactor": 1, "mobile": vw < 600})
-        time.sleep(0.14)
-        errs.extend(f"[{url}] {e}" for e in (driver.execute_script(_WIRING_LAYOUT_JS, vw, allow_showcase_chrome) or []))
+        time.sleep(_RESIZE_SETTLE_SEC)
+        errs.extend(f"[{safe_url}] {sanitize_finding_text(e, max_len=240)}" for e in (driver.execute_script(_WIRING_LAYOUT_JS, vw, allow_showcase_chrome) or []))
         if vw in perturb_vps:
             errs.extend(probe_causal_perturbation(driver, url, vw))
     return errs
 
 
-def _audit_urls(urls: list[str], viewports: tuple[int, ...], allow_showcase_chrome: bool) -> list[str]:
+def _audit_urls(
+    urls: list[str],
+    viewports: tuple[int, ...],
+    allow_showcase_chrome: bool,
+    *,
+    allow_remote_url: bool = False,
+    no_chrome_sandbox: bool = False,
+) -> list[str]:
+    safe_urls: list[str] = []
+    for url in urls:
+        try:
+            safe_urls.append(validate_url_target(url, allow_remote=allow_remote_url))
+        except ValueError as exc:
+            return [f"[FETCH_ERROR] {sanitize_finding_text(url, 96)}: {sanitize_finding_text(exc, 120)}"]
+    if not safe_urls:
+        return []
     ordered_vps = tuple(sorted(set(viewports), reverse=True)) or (1440, 900, 390)
-    driver = _build_driver()
+    driver = _build_driver(no_chrome_sandbox=no_chrome_sandbox)
     errs: list[str] = []
     try:
-        for url in urls:
+        for url in safe_urls:
             errs.extend(_audit_url(driver, url, ordered_vps, allow_showcase_chrome))
     finally:
         driver.quit()
@@ -369,10 +410,15 @@ def run_wiring_cdp(
     *,
     viewports: tuple[int, ...] = (390, 900, 1440),
     allow_showcase_chrome: bool = False,
+    allow_remote_url: bool = False,
+    no_chrome_sandbox: bool = False,
 ) -> list[str]:
     """Run WF-11 Pass 3 live Chrome CDP layout, receipt & causal perturbation checks."""
     if target.startswith(("http://", "https://")):
-        return _audit_urls([target], viewports, allow_showcase_chrome)
+        return _audit_urls(
+            [target], viewports, allow_showcase_chrome,
+            allow_remote_url=allow_remote_url, no_chrome_sandbox=no_chrome_sandbox,
+        )
     root = Path(target).resolve()
     files = html_files if html_files is not None else _discover_html_files(root)
     if not files:
@@ -384,7 +430,10 @@ def run_wiring_cdp(
     try:
         base = f"http://127.0.0.1:{srv.server_address[1]}"
         urls = [f"{base}/{urllib.parse.quote(Path(f).resolve().relative_to(serve_dir).as_posix(), safe='/')}" for f in files]
-        return _audit_urls(urls, viewports, allow_showcase_chrome)
+        return _audit_urls(
+            urls, viewports, allow_showcase_chrome,
+            allow_remote_url=allow_remote_url, no_chrome_sandbox=no_chrome_sandbox,
+        )
     finally:
         srv.shutdown()
         srv.server_close()

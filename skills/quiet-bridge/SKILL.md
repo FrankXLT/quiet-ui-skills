@@ -1,9 +1,11 @@
 ---
 name: quiet-bridge
 description: Asymmetric communication skill translating engineering data across 7 audience lenses, 3 decision tempos, and schema-bound form contracts with connection receipts, WF-11 wiring gates, and Murder Board audits.
+license: Apache-2.0
+compatibility: Pure Python >=3.10 stdlib; optional local loopback Chrome CDP auditing via selenium and pillow.
 ---
 
-# Quiet UI Pillar 3 (`v9.9.1`) — Directional Translation & Provenance
+# Quiet UI Pillar 3 (`v9.9.2`) — Directional Translation & Provenance
 
 Quiet UI Pillar 3 governs audience-targeted translation, elimination of presenter bias, schema-bound data provenance, and adversarial red-teaming across **7 audience lenses**, **3 decision tempos**, and **3 developmental rigor levels (`L1`–`L3`)**.
 

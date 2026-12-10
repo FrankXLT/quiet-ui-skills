@@ -6,7 +6,19 @@ from __future__ import annotations
 import time
 from typing import Any
 
-CDP_EDITORIAL_PRINT_JS = r"""
+from audit_security_guards import MAX_COLLISION_NODES, MAX_IFRAME_DEPTH, sanitize_finding_text
+
+_PRINT_PAGE_W = 820
+_PRINT_PAGE_H = 1100
+_PRINT_SETTLE_SEC = 0.14
+
+CDP_EDITORIAL_PRINT_JS = (
+    f"const _ED_MAX_COLLISION_NODES = {MAX_COLLISION_NODES};\n"
+    + r"""
+const _ED_BODY_LIGHT_LUM = 0.45;
+const _ED_DARK_CODE_LUM = 0.04;
+const _ED_PROSE_MIN_W = 260;
+
 function _parseAlpha(aRaw) {
   if (aRaw == null || aRaw === '') return 1;
   const s = String(aRaw).trim();
@@ -38,6 +50,7 @@ function parseColorLum(str) {
 }
 
 function auditDocEditorial(doc, win, ctxTag, opts) {
+  const _edSanitize = (v, n = 28) => (typeof _qeSanitize === 'function' ? _qeSanitize(v, n) : String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n));
   const vwCur = (win === window ? vw : win.innerWidth) || win.innerWidth || 1280;
   const theme = (doc.documentElement.getAttribute('data-theme') || 'white').toLowerCase();
   const medium = (doc.documentElement.getAttribute('data-medium') || 'm2').toLowerCase();
@@ -60,21 +73,25 @@ function auditDocEditorial(doc, win, ctxTag, opts) {
       const r = el.getBoundingClientRect();
       return r.width > 120 && r.height > 80;
     });
+    let scanPairs = 0;
     for (const pBox of proseBoxes) {
+      if (scanPairs >= _ED_MAX_COLLISION_NODES) break;
       const cs = win.getComputedStyle(pBox);
       if (!isVis(pBox, cs) || pBox.closest('[hidden]')) continue;
       const pText = [...pBox.querySelectorAll(':scope > p')].map((x) => x.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
       if (pText.length < 100) continue;
       const pr = pBox.getBoundingClientRect();
-      if (pr.width >= 260 || pr.width <= 20) continue;
+      if (pr.width >= _ED_PROSE_MIN_W || pr.width <= 20) continue;
       const beside = visuals.some((v) => {
+        if (scanPairs >= _ED_MAX_COLLISION_NODES) return false;
+        scanPairs += 1;
         if (pBox.contains(v) || v.contains(pBox)) return false;
         const vr = v.getBoundingClientRect();
         const ovY = Math.min(pr.bottom, vr.bottom) - Math.max(pr.top, vr.top);
         return ovY > 28 && Math.abs(pr.left - vr.left) > 40;
       });
       if (beside) {
-        pushErr(`[PROSE_COLUMN_STARVATION${ctxTag}] @${vwCur}px: narrative prose column width=${pr.width.toFixed(0)}px < 260px (~35ch) beside visual`);
+        pushErr(`[PROSE_COLUMN_STARVATION${ctxTag}] @${vwCur}px: narrative prose column width=${pr.width.toFixed(0)}px < ${_ED_PROSE_MIN_W}px (~35ch) beside visual`);
       }
     }
   }
@@ -96,7 +113,7 @@ function auditDocEditorial(doc, win, ctxTag, opts) {
 
   // 3. [CODE_LUMINANCE_SHOCK] Pitch-black #000000 code blocks on light reading surfaces
   const bodyLum = parseColorLum(win.getComputedStyle(doc.body || doc.documentElement).backgroundColor);
-  const isLightTheme = theme === 'white' || theme === 'paper' || (theme === 'default' && (bodyLum === null || bodyLum > 0.45));
+  const isLightTheme = theme === 'white' || theme === 'paper' || (theme === 'default' && (bodyLum === null || bodyLum > _ED_BODY_LIGHT_LUM));
   if (isLightTheme && !['m4', 'm6', 'm7'].includes(medium)) {
     for (const pre of doc.querySelectorAll('pre, pre > code')) {
       if (pre.closest('details:not([open]), [hidden]')) continue;
@@ -105,8 +122,8 @@ function auditDocEditorial(doc, win, ctxTag, opts) {
       const r = pre.getBoundingClientRect();
       if (r.width < 120 || r.height < 26) continue;
       const lum = parseColorLum(cs.backgroundColor);
-      if (lum !== null && lum < 0.04) {
-        pushErr(`[CODE_LUMINANCE_SHOCK${ctxTag}] @${vwCur}px: pitch-dark <pre>/<code> background (L=${lum.toFixed(3)}) inside light theme '${theme}'`);
+      if (lum !== null && lum < _ED_DARK_CODE_LUM) {
+        pushErr(`[CODE_LUMINANCE_SHOCK${ctxTag}] @${vwCur}px: pitch-dark <pre>/<code> background (L=${lum.toFixed(3)}) inside light theme '${_edSanitize(theme, 24)}'`);
       }
     }
   }
@@ -131,16 +148,16 @@ function auditDocEditorial(doc, win, ctxTag, opts) {
       if (r.width <= 0 || r.height <= 0) continue;
 
       if (!isSchematic && (r.right > sr.right + 1.5 || r.left < sr.left - 1.5)) {
-        pushErr(`[END_LABEL_CLIP${ctxTag}] @${vwCur}px: SVG label '${raw.slice(0, 24)}' clips past chart horizontal boundary`);
+        pushErr(`[END_LABEL_CLIP${ctxTag}] @${vwCur}px: SVG label '${_edSanitize(raw, 24)}' clips past chart horizontal boundary`);
       }
       if (!isSchematic && (/\.\.\.$|…$/.test(raw)) && raw.length >= 4) {
-        pushErr(`[END_LABEL_CLIP${ctxTag}] @${vwCur}px: truncated SVG label '${raw.slice(0, 26)}' uses ellipsis instead of wrapping or wider gutter`);
+        pushErr(`[END_LABEL_CLIP${ctxTag}] @${vwCur}px: truncated SVG label '${_edSanitize(raw, 26)}' uses ellipsis instead of wrapping or wider gutter`);
       }
 
       const deg = getRotDeg(t, tcs) % 180;
       const isBottomTick = !!t.closest('[data-axis="x"], .tick') || (r.top >= sr.top + sr.height * 0.66 && !t.classList.contains('va-svg-halo-text') && r.height < 64);
       if (isBottomTick && deg >= 12 && deg <= 78) {
-        pushErr(`[DIAGONAL_TICK_OR_ROTATED_Y_TITLE${ctxTag}] @${vwCur}px: diagonal rotated X-axis tick '${raw.slice(0, 18)}' (${deg.toFixed(0)}deg)`);
+        pushErr(`[DIAGONAL_TICK_OR_ROTATED_Y_TITLE${ctxTag}] @${vwCur}px: diagonal rotated X-axis tick '${_edSanitize(raw, 18)}' (${deg.toFixed(0)}deg)`);
       }
       if (deg >= 78 && deg <= 102 && r.left < sr.left + 64) {
         leftVertTexts.push({ raw, t, r });
@@ -148,7 +165,7 @@ function auditDocEditorial(doc, win, ctxTag, opts) {
         const yToks = raw.toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim().split(/\s+/).filter((w) => w.length >= 4);
         const dupSubUnit = !!(takeSub && yToks.length >= 2 && yToks.every((w) => takeSub.includes(w)));
         if (hasLineTspan || dupSubUnit) {
-          pushErr(`[DIAGONAL_TICK_OR_ROTATED_Y_TITLE${ctxTag}] @${vwCur}px: multi-line or redundant rotated Y-axis title '${raw.slice(0, 24)}'`);
+          pushErr(`[DIAGONAL_TICK_OR_ROTATED_Y_TITLE${ctxTag}] @${vwCur}px: multi-line or redundant rotated Y-axis title '${_edSanitize(raw, 24)}'`);
         }
       }
     }
@@ -158,10 +175,18 @@ function auditDocEditorial(doc, win, ctxTag, opts) {
   }
 }
 """
+)
 
-_PRINT_AUDIT_JS = r"""
+_PRINT_AUDIT_JS = (
+    f"const _MAX_IFRAME_DEPTH = {MAX_IFRAME_DEPTH};\n"
+    f"const _MAX_COLLISION_NODES = {MAX_COLLISION_NODES};\n"
+    + r"""
+const _PRINT_OVERLAP_MIN_PX = 6;
+const _edSanitize = (v, n = 28) => (typeof _qeSanitize === 'function' ? _qeSanitize(v, n) : String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n));
 const errs = [];
-function auditPrintDoc(doc, win, tag) {
+function auditPrintDoc(doc, win, tag, depth = 0, seenDocs = new Set()) {
+  if (!doc || depth >= _MAX_IFRAME_DEPTH || seenDocs.has(doc)) return;
+  seenDocs.add(doc);
   const pageW = doc.documentElement.clientWidth || win.innerWidth || 800;
   const isVisP = (el, cs) => {
     if (!el || !cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') === 0) return false;
@@ -177,7 +202,7 @@ function auditPrintDoc(doc, win, tag) {
     const cs = win.getComputedStyle(el);
     if (cs.position === 'fixed' && isVisP(el, cs)) {
       const r = el.getBoundingClientRect();
-      if (r.width > 16 && r.height > 8) errs.push(`[PRINT_FLOW_COLLISION${tag}] fixed-position element remains visible under @media print: ${(el.className || el.tagName).toString().slice(0, 32)}`);
+      if (r.width > 16 && r.height > 8) errs.push(`[PRINT_FLOW_COLLISION${tag}] fixed-position element remains visible under @media print: ${_edSanitize(el.className || el.tagName, 32)}`);
     }
   }
   const figs = [...doc.querySelectorAll('figure, .va-figure-card, .qe-figure, svg')].filter((el) => {
@@ -191,15 +216,18 @@ function auditPrintDoc(doc, win, tag) {
     if (!isVisP(p, win.getComputedStyle(p))) return false;
     return (p.textContent || '').trim().length >= 12;
   });
+  let printPairs = 0;
   for (const f of figs) {
+    if (printPairs >= _MAX_COLLISION_NODES) break;
     const fr = f.getBoundingClientRect();
     for (const p of proseNodes) {
+      if (++printPairs > _MAX_COLLISION_NODES) break;
       if (f.contains(p) || p.contains(f)) continue;
       const pr = p.getBoundingClientRect();
       const dx = Math.min(fr.right, pr.right) - Math.max(fr.left, pr.left);
       const dy = Math.min(fr.bottom, pr.bottom) - Math.max(fr.top, pr.top);
-      if (dx > 6 && dy > 6) {
-        errs.push(`[PRINT_FLOW_COLLISION${tag}] figure overlaps text '${(p.textContent || '').trim().slice(0, 26)}' under @media print`);
+      if (dx > _PRINT_OVERLAP_MIN_PX && dy > _PRINT_OVERLAP_MIN_PX) {
+        errs.push(`[PRINT_FLOW_COLLISION${tag}] figure overlaps text '${_edSanitize(p.textContent, 26)}' under @media print`);
         break;
       }
     }
@@ -212,17 +240,21 @@ function auditPrintDoc(doc, win, tag) {
       errs.push(`[PRINT_FLOW_COLLISION${tag}] stat strip or table overflows print page width (${r.right.toFixed(0)} > ${pageW})`);
     }
   }
-  for (const fr of doc.querySelectorAll('iframe')) {
-    try {
-      if (fr.contentDocument && fr.contentDocument.documentElement && isVisP(fr, win.getComputedStyle(fr))) {
-        auditPrintDoc(fr.contentDocument, fr.contentWindow || win, tag + ' iframe#' + (fr.id || 'frame'));
-      }
-    } catch (_err) {}
+  if (depth + 1 < _MAX_IFRAME_DEPTH) {
+    for (const fr of doc.querySelectorAll('iframe')) {
+      try {
+        const fdoc = fr.contentDocument;
+        if (fdoc && fdoc.documentElement && !seenDocs.has(fdoc) && isVisP(fr, win.getComputedStyle(fr))) {
+          auditPrintDoc(fdoc, fr.contentWindow || win, tag + ' iframe#' + (_edSanitize(fr.id, 24) || 'frame'), depth + 1, seenDocs);
+        }
+      } catch (_err) {}
+    }
   }
 }
 auditPrintDoc(document, window, '');
 return errs;
 """
+)
 
 
 def probe_print_flow_collision(driver: Any, url: str, theme: str) -> list[str]:
@@ -232,12 +264,14 @@ def probe_print_flow_collision(driver: Any, url: str, theme: str) -> list[str]:
     except ImportError:  # pragma: no cover - partial sandbox copy fallback
         probe_print_safe_margins = lambda *_a, **_kw: []  # type: ignore[assignment]
     errs: list[str] = []
-    driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": 820, "height": 1100, "deviceScaleFactor": 1, "mobile": False})
+    driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": _PRINT_PAGE_W, "height": _PRINT_PAGE_H, "deviceScaleFactor": 1, "mobile": False})
     driver.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": "print"})
     try:
-        time.sleep(0.14)
+        time.sleep(_PRINT_SETTLE_SEC)
+        safe_url = sanitize_finding_text(url, 200)
+        safe_theme = sanitize_finding_text(theme, 32)
         for msg in driver.execute_script(_PRINT_AUDIT_JS) or ():
-            errs.append(f"[{url} theme={theme}] {msg}")
+            errs.append(f"[{safe_url} theme={safe_theme}] {sanitize_finding_text(msg, 240)}")
         errs.extend(probe_print_safe_margins(driver, url, theme))
     finally:
         driver.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": "screen"})

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Quiet UI v9.5.0 Portable Auditor: Static CSS/HTML/JS & Live Chrome CDP SVG/Overflow Checker."""
+"""Quiet UI v9.9.2 Portable Auditor: Static CSS/HTML/JS (Python >=3.10 stdlib) & optional selenium/Chrome CDP Checker."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ import argparse
 import json
 import re
 import sys
-import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -18,6 +17,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 from audit_quiet_checks import CDP_AUDIT_JS, audit_cdp_urls, run_cdp_target  # noqa: E402
+from audit_security_guards import fetch_url_bounded, sanitize_finding_text  # noqa: E402
 from audit_ux_and_drift import (  # noqa: E402
     audit_css_drift, audit_html_ux_drift, audit_js_blocklist, find_context_file,
     init_context_file, merge_context_options, parse_context_file,
@@ -79,7 +79,7 @@ class QuietHTMLAuditor(HTMLParser):
         chrome_txt = " ".join(" ".join(self._chrome_buf).split())
         self._chrome_buf, self._chrome_entry_len = [], None
         if chrome_txt and not self.allow_showcase_chrome and (m := SELF_BADGE_RE.search(chrome_txt)):
-            self.errs.append(f"[SELF_BADGE] {self.source}: application chrome contains framework self-badge '{m.group(0)}'")
+            self.errs.append(f"[SELF_BADGE] {self.source}: application chrome contains framework self-badge '{sanitize_finding_text(m.group(0))}'")
 
     def close(self) -> None:
         super().close()
@@ -201,7 +201,7 @@ class QuietHTMLAuditor(HTMLParser):
                         self._density_grps[grp_key] = self._density_grps.get(grp_key, 0) + 1
                     if in_ftr and not self._ftr_bad and (FOOTER_BANNED_RE.match(txt) or ((bcls & {"va-badge", "va-pill"}) and re.search(r"lock|classic", txt, re.I))):
                         self._ftr_bad = True
-                        self.errs.append(f"[RAIL_FOOTER_CLUTTER] {self.source}: .va-rail-footer contains forbidden Lock/Classic control '{txt[:24]}'")
+                        self.errs.append(f"[RAIL_FOOTER_CLUTTER] {self.source}: .va-rail-footer contains forbidden Lock/Classic control '{sanitize_finding_text(txt[:24], 24)}'")
                     self._ctrl_cap = self._ctrl_meta = None
                 if i + 1 == self._ftr_depth:
                     if self._ftr_kids > 2 and not self._ftr_bad:
@@ -228,13 +228,13 @@ class QuietHTMLAuditor(HTMLParser):
             self._ctrl_cap.append(data)
         if data.strip() and not any(t in {"pre", "code"} for t, _ in self.tag_stack):
             if m := BRAIN_TEXT_RE.search(data):
-                self.errs.append(f"[INTERNAL_ID] {self.source}:{self.getpos()[0]}: raw internal identifier '{m.group(0)}'")
+                self.errs.append(f"[INTERNAL_ID] {self.source}:{self.getpos()[0]}: raw internal identifier '{sanitize_finding_text(m.group(0))}'")
             if not self._jargon_bad and DIURNAL_RE.search(data):
                 self._jargon_bad = True
                 self.errs.append(f"[JARGON_TERMINOLOGY] {self.source}:{self.getpos()[0]}: copy uses 'diurnal' — prefer 'Activity by Hour of Day'")
             in_chrome = any(t in {"header", "nav", "button"} or ad.get("role", "").lower() in {"tab", "toolbar"} for t, ad in self.tag_stack)
             if in_chrome and not any(t == "svg" for t, _ in self.tag_stack) and (em := has_chrome_emoji(data)):
-                self.errs.append(f"[EMOJI_IN_CHROME] {self.source}:{self.getpos()[0]}: chrome contains emoji '{em}'")
+                self.errs.append(f"[EMOJI_IN_CHROME] {self.source}:{self.getpos()[0]}: chrome contains emoji '{sanitize_finding_text(em)}'")
 
 
 def _resolve_linked_assets(
@@ -248,7 +248,7 @@ def _resolve_linked_assets(
             continue
         p, pfx, missing = resolve_asset_detail(ref, base_dir=base_dir, web_root=web_root, mount_prefixes=mount_prefixes)
         if missing:
-            errs.append(f"[MISSING_ASSET] {source}: mounted {kind} not found '{ref}' -> {p}")
+            errs.append(f"[MISSING_ASSET] {source}: mounted {kind} not found '{sanitize_finding_text(ref, 96)}' -> {p}")
         elif p is not None and not matches_exclude(p, exclude, root=root) and p not in seen:
             seen.add(p)
             in_scope = is_asset_in_scope(p, pfx, mount_scopes, audit_mounted_external=audit_mounted_external)
@@ -260,13 +260,17 @@ def _resolve_linked_assets(
 def _run_wiring_gate(
     target: str | Path, *, schema: str | Path | None = None, cdp: bool = False,
     mount_prefixes: dict[str, Path] | None = None, allow_showcase_chrome: bool = False,
+    allow_remote_url: bool = False, no_chrome_sandbox: bool = False,
 ) -> list[str]:
     """Lazily run WF-11 Pass 1-3 wiring audit; imports audit_wiring_contract only on demand."""
     try:
         from audit_wiring_contract import audit_wiring
     except ImportError as exc:
         return [f"[WIRING_UNAVAILABLE] --wiring requested but audit_wiring_contract unavailable: {exc}"]
-    res = audit_wiring(target, schema=schema, cdp=cdp, mount_prefixes=mount_prefixes, allow_showcase_chrome=allow_showcase_chrome)
+    res = audit_wiring(
+        target, schema=schema, cdp=cdp, mount_prefixes=mount_prefixes,
+        allow_showcase_chrome=allow_showcase_chrome, allow_remote_url=allow_remote_url, no_chrome_sandbox=no_chrome_sandbox,
+    )
     return list(res.get("findings") or [])
 
 
@@ -331,20 +335,22 @@ def audit_static_target(
     target: str, *, web_root: Path | None = None, mount_prefixes: dict[str, Path] | None = None,
     exclude: tuple[str, ...] | list[str] | None = None, audit_mounted_external: bool = False,
     allow_showcase_chrome: bool = False, strict_drift: bool = False, context: dict[str, Any] | None = None,
-    wiring: bool = False, wiring_schema: str | Path | None = None,
+    wiring: bool = False, wiring_schema: str | Path | None = None, allow_remote_url: bool = False,
 ) -> tuple[list[str], list[Path]]:
     """Audit a file, directory, or HTTP(S) URL statically; return (errors, html_files)."""
     errs, mount_scopes = [], compute_mount_scopes(target, mount_prefixes)
     if target.startswith(("http://", "https://")):
-        with urllib.request.urlopen(target, timeout=10) as resp:
-            html = resp.read().decode("utf-8", errors="ignore")
+        try:
+            html = fetch_url_bounded(target, allow_remote=allow_remote_url)
+        except (OSError, ValueError) as exc:
+            return ([f"[FETCH_ERROR] {sanitize_finding_text(target, 96)}: {sanitize_finding_text(exc, 120)}"], [])
         errs.extend(audit_html_text(
             html, target, web_root=web_root, mount_prefixes=mount_prefixes, mount_scopes=mount_scopes,
             exclude=exclude, audit_mounted_external=audit_mounted_external, allow_showcase_chrome=allow_showcase_chrome,
             strict_drift=strict_drift, context=context,
         ))
         if wiring or wiring_schema:
-            errs.extend(_run_wiring_gate(target, schema=wiring_schema, mount_prefixes=mount_prefixes, allow_showcase_chrome=allow_showcase_chrome))
+            errs.extend(_run_wiring_gate(target, schema=wiring_schema, mount_prefixes=mount_prefixes, allow_showcase_chrome=allow_showcase_chrome, allow_remote_url=allow_remote_url))
         return list(dict.fromkeys(errs)), []
     path = Path(target).resolve()
     if not path.exists():
@@ -376,12 +382,12 @@ def audit_static_target(
             )
         errs.extend(tmp)
     if wiring or wiring_schema:
-        errs.extend(_run_wiring_gate(target, schema=wiring_schema, mount_prefixes=mount_prefixes, allow_showcase_chrome=allow_showcase_chrome))
+        errs.extend(_run_wiring_gate(target, schema=wiring_schema, mount_prefixes=mount_prefixes, allow_showcase_chrome=allow_showcase_chrome, allow_remote_url=allow_remote_url))
     return list(dict.fromkeys(errs)), html_files
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Portable Quiet UI v9.7.0 HTML/CSS/JS & CDP Linter.")
+    parser = argparse.ArgumentParser(description="Portable Quiet UI v9.9.2 HTML/CSS/JS Linter (pure Python >=3.10 stdlib; optional selenium/Chrome for --cdp).")
     parser.add_argument("target", nargs="?", help="HTML/CSS/JS file, directory, or http(s):// URL")
     parser.add_argument("--cdp", action="store_true", help="Run Headless Chrome checks across 390, 820, and 1440px")
     parser.add_argument("--wiring", action="store_true", help="Run WF-11 Pass 1-3 wiring/schema checks (Pass 3 CDP when --cdp is set)")
@@ -391,6 +397,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exclude", action="append", default=[], help="Exclude filename, path suffix, or glob pattern (repeatable)")
     parser.add_argument("--audit-mounted-external", action="store_true", help="Lint resolved --mount-prefix assets outside the target subpath")
     parser.add_argument("--allow-showcase-chrome", action="store_true", help="Allow Quiet UI framework badges in showcase/bench headers")
+    parser.add_argument("--allow-remote-url", action="store_true", help="Allow non-loopback http(s):// targets (private/link-local redirects blocked)")
+    parser.add_argument("--no-chrome-sandbox", action="store_true", help="Opt-in --no-sandbox Chrome flag for restricted container environments")
     parser.add_argument("--context", help="Explicit path to persistent .quiet-ui.md project contract")
     parser.add_argument("--init-context", help="Create starter .quiet-ui.md contract at PATH if missing")
     parser.add_argument("--strict-drift", action="store_true", help="Fail raw hex/rgb/hsl colors in app CSS and inline presentation styles")
@@ -414,13 +422,13 @@ def main(argv: list[str] | None = None) -> int:
         st_errs, html_files = audit_static_target(
             args.target, web_root=wr, mount_prefixes=mounts, exclude=excludes,
             audit_mounted_external=args.audit_mounted_external, allow_showcase_chrome=args.allow_showcase_chrome,
-            strict_drift=strict_drift, context=ctx,
+            strict_drift=strict_drift, context=ctx, allow_remote_url=args.allow_remote_url,
         )
         errs.extend(st_errs)
         if args.cdp:
-            errs.extend(run_cdp_target(args.target, html_files, allow_showcase_chrome=args.allow_showcase_chrome, context=ctx))
+            errs.extend(run_cdp_target(args.target, html_files, allow_showcase_chrome=args.allow_showcase_chrome, context=ctx, allow_remote_url=args.allow_remote_url, no_chrome_sandbox=args.no_chrome_sandbox))
         if args.wiring or args.wiring_schema:
-            errs.extend(_run_wiring_gate(args.target, schema=args.wiring_schema, cdp=args.cdp, mount_prefixes=mounts, allow_showcase_chrome=args.allow_showcase_chrome))
+            errs.extend(_run_wiring_gate(args.target, schema=args.wiring_schema, cdp=args.cdp, mount_prefixes=mounts, allow_showcase_chrome=args.allow_showcase_chrome, allow_remote_url=args.allow_remote_url, no_chrome_sandbox=args.no_chrome_sandbox))
         errs = list(dict.fromkeys(errs))
 
     if args.json:

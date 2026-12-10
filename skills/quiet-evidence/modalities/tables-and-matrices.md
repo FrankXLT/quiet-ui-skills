@@ -211,4 +211,4 @@ Before emitting HTML or PDF tables:
 - NIST Metrology & Units: [../rigor/metrology-and-nist-units.md](../rigor/metrology-and-nist-units.md)
 - Bitfields & Registers Modality: [bitfields-and-registers.md](bitfields-and-registers.md)
 - Schematics & Topologies: [schematics-and-topologies.md](schematics-and-topologies.md)
-- Delivery Mediums: [../../quiet-ui/SKILL.md](../../quiet-ui/SKILL.md)
+- Delivery Mediums: `quiet-ui` (pillar `SKILL.md`)

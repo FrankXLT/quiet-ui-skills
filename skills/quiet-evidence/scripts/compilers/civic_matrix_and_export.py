@@ -9,7 +9,7 @@ import math
 import re
 from typing import Any
 
-from .math_eval import eval_equation
+from .math_eval import compute_math_ast
 from .plot_helpers import build_eq_env
 from .tokens_and_scales import esc, finite_float, format_math_unicode
 
@@ -128,7 +128,7 @@ def _eval_model_y(model_sr: dict[str, Any], xv: float, legend: list[dict[str, An
         env.setdefault(alias, xv)
     env["x"] = xv
     try:
-        yv = eval_equation(eq.split("=")[-1].strip(), **env)
+        yv = compute_math_ast(eq.split("=")[-1].strip(), **env)
         return yv if math.isfinite(yv) else None
     except Exception:
         return None

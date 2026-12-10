@@ -60,13 +60,13 @@ If an artifact triggers any of the following five redlines, the Educator will re
 
 ## 5. Asymmetric Translation Bridges
 
-### 5.1 Discipline Engineer <-> Educator Bridge
+### 5.1 Discipline Engineer ↔ Educator Bridge
 - **Engineer Input**:
   > "We achieved $0.81\,\text{ps}$ phase lock across $10^4\,\text{s}$ integration using a dual-mixer time-difference circuit with $N=2^{14}$ beat division."
 - **Educator Translation**:
   > "The system eliminates clock timing drift through a two-frequency optical beat detector. By dividing the high-frequency optical wave down into audio-rate pulses ($N=16,384$), minute picosecond timing errors are stretched in time, making them easy to measure and correct. The Modified Allan deviation curve demonstrates that drift stays below $1\,\text{ps}$ even after several hours of operation."
 
-### 5.2 Educator <-> Student Bridge
+### 5.2 Educator ↔ Student Bridge
 - **Educator Framing**:
   > "Before we look at the mathematical equations for deep-space laser communications, look at this three-stage diagram. The transmitter sends light pulses across space; the atmosphere scatters some photons; and the cryogenic detector counts the arrival of individual particles of light. Watch what happens to signal quality when we change only the laser power while keeping atmospheric conditions constant."
 

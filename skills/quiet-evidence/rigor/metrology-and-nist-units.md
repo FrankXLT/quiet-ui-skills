@@ -165,5 +165,5 @@ When two or more quantitative plots are co-displayed or switched across peer coh
 - Back to Pillar Overview: [SKILL.md](../SKILL.md)
 - Scales & Ticks Architecture: [scales-ticks-and-uncertainty.md](scales-ticks-and-uncertainty.md)
 - Conditions & Envelopes: [conditions-and-envelopes.md](conditions-and-envelopes.md)
-- Delivery Mediums: [quiet-ui](../../quiet-ui/SKILL.md)
-- Audience Translation: [quiet-bridge](../../quiet-bridge/SKILL.md)
+- Delivery Mediums: `quiet-ui` (pillar `SKILL.md`)
+- Audience Translation: `quiet-bridge` (pillar `SKILL.md`)

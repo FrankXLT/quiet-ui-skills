@@ -2,7 +2,10 @@
 /* Developer Backing Inspector (X-Ray) — Zero-Dep Dormant Overlay */
 (function (window, document) {
   'use strict';
-  if (typeof window === 'undefined' || typeof document === 'undefined' || window.QuietInspect) return;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (window.__quietInspectInit) return; window.__quietInspectInit = true;
+  let globalsBound = false;
+  function evOpts() { const s = window.QuietEvidence && typeof window.QuietEvidence.getSignal === 'function' ? window.QuietEvidence.getSignal('quiet-inspect') : undefined; return s ? { signal: s } : undefined; }
 
   const TARGET_SEL = '.va-figure-card, .qe-figure, .va-qe-card, .va-schema-form, [data-backing-kind]';
   const KIND_LABELS = { dto: 'DTO', table: 'Table Rows', markdown: 'Markdown', form: 'Form Fields', solver: 'Solver Map' };
@@ -151,16 +154,17 @@
   }
   function ensureOverlay() {
     if (rootEl && popEl) return;
+    const o = evOpts();
     rootEl = mk('div', 'va-xray-root');
     const pill = setAttrs(mk('button', 'va-xray-pill'), { type: 'button', 'aria-pressed': 'true' }), dot = setAttrs(mk('span', 'va-xray-dot'), { 'aria-hidden': 'true' });
     pill.append(dot, document.createTextNode('Dev X-Ray · Click card (Esc)'));
-    pill.addEventListener('click', function () { setActive(false, false); });
+    pill.addEventListener('click', function () { setActive(false, false); }, o);
     rootEl.appendChild(pill);
     popEl = setAttrs(mk('aside', 'va-xray-popover'), { popover: 'manual', role: 'dialog', 'aria-label': 'Developer Backing Inspector' });
     const hdr = mk('div', 'va-xray-hdr'), hdrMain = mk('div', 'va-xray-hdr-main'), badge = mk('span', 'va-xray-badge'), tWrap = mk('div', 'va-xray-title-wrap'), titleEl = mk('strong', 'va-xray-title');
     tWrap.append(mk('span', 'va-xray-kicker', 'Developer Backing Inspector'), titleEl); hdrMain.append(badge, tWrap);
     const closeBtn = setAttrs(mk('button', 'va-xray-close', '×'), { type: 'button', 'aria-label': 'Close Developer Backing Inspector' });
-    closeBtn.addEventListener('click', closePopover); hdr.append(hdrMain, closeBtn);
+    closeBtn.addEventListener('click', closePopover, o); hdr.append(hdrMain, closeBtn);
     const dl = mk('dl', 'va-xray-receipt'), ddMap = {};
     [['producer', 'Producer'], ['schemaAndKind', 'Schema & Kind'], ['wiredInputs', 'Wired Inputs'], ['freshnessAndCount', 'Freshness & Count']].forEach(function (pair) {
       const box = mk('div'), dd = mk('dd', '', '—'); ddMap[pair[0]] = dd; box.append(mk('dt', '', pair[1]), dd); dl.appendChild(box);
@@ -168,7 +172,7 @@
     const pre = setAttrs(mk('pre', 'va-xray-code'), { tabindex: '0', role: 'region', 'aria-label': 'Backing source preview' }), code = mk('code');
     pre.appendChild(code);
     const foot = mk('div', 'va-xray-foot'), copyBtn = setAttrs(mk('button', 'va-xray-copy', 'Copy Backing'), { type: 'button' }), status = setAttrs(mk('span', 'va-xray-status', '\u00A0'), { role: 'status', 'aria-live': 'polite' });
-    copyBtn.addEventListener('click', function () { if (!lastReport) return; clearTimeout(statusTimer); writeClipboard(lastReport.codeText).then(function () { flashCopyStatus(status, 'Copied!', false); }, function () { flashCopyStatus(status, 'Copy failed', true); }); });
+    copyBtn.addEventListener('click', function () { if (!lastReport) return; clearTimeout(statusTimer); writeClipboard(lastReport.codeText).then(function () { flashCopyStatus(status, 'Copied!', false); }, function () { flashCopyStatus(status, 'Copy failed', true); }); }, o);
     foot.append(copyBtn, status); popEl.append(hdr, dl, pre, foot); document.body.append(rootEl, popEl);
     uiRefs = { badge: badge, title: titleEl, ddMap: ddMap, code: code, status: status, closeBtn: closeBtn };
   }
@@ -218,6 +222,7 @@
     const next = Boolean(on), changed = next !== active;
     active = next;
     if (next) {
+      bindGlobals();
       if (document.documentElement) document.documentElement.setAttribute('data-quiet-inspect-active', '1');
       ensureOverlay();
       if (selectedEl && !selectedEl.isConnected) closePopover();
@@ -254,35 +259,36 @@
     lastReport = extractBacking(selectedEl); renderReport(lastReport);
     return lastReport;
   }
-  if (document && typeof document.addEventListener === 'function') {
-    document.addEventListener('click', function (e) {
-      if (!active || !e.target || typeof e.target.closest !== 'function' || e.target.closest('.va-xray-root, .va-xray-popover')) return;
-      const target = e.target.closest(TARGET_SEL), ctrl = e.target.closest('button, a, input, select, textarea, label, summary, [role="tab"], [role="button"]');
-      if (ctrl && ctrl !== target) return;
-      if (target) inspect(target, e);
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyI' || String(e.key || '').toLowerCase() === 'i')) {
-        if (canUseHotkey()) { e.preventDefault(); setActive(!active, false); }
-      } else if (active && e.key === 'Escape') {
-        if (document.querySelector('dialog[open]')) return;
-        e.preventDefault(); if (isPopoverOpen()) closePopover(); else setActive(false, false);
-      } else if (active && (e.key === 'Enter' || e.key === ' ') && e.target && typeof e.target.matches === 'function' && e.target.matches('[data-xray-tab="1"]')) {
-        e.preventDefault(); inspect(e.target, e);
-      }
-    });
-  }
-  if (typeof window.addEventListener === 'function') {
-    window.addEventListener('message', function (ev) {
+  function bindGlobals() {
+    if (globalsBound) return; globalsBound = true; const o = evOpts();
+    if (document && typeof document.addEventListener === 'function') {
+      document.addEventListener('click', function (e) {
+        if (!active || !e.target || typeof e.target.closest !== 'function' || e.target.closest('.va-xray-root, .va-xray-popover')) return;
+        const target = e.target.closest(TARGET_SEL), ctrl = e.target.closest('button, a, input, select, textarea, label, summary, [role="tab"], [role="button"]');
+        if (ctrl && ctrl !== target) return; if (target) inspect(target, e);
+      }, o);
+      document.addEventListener('keydown', function (e) {
+        if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyI' || String(e.key || '').toLowerCase() === 'i')) {
+          if (canUseHotkey()) { e.preventDefault(); setActive(!active, false); }
+        } else if (active && e.key === 'Escape') {
+          if (document.querySelector('dialog[open]')) return;
+          e.preventDefault(); if (isPopoverOpen()) closePopover(); else setActive(false, false);
+        } else if (active && (e.key === 'Enter' || e.key === ' ') && e.target && typeof e.target.matches === 'function' && e.target.matches('[data-xray-tab="1"]')) {
+          e.preventDefault(); inspect(e.target, e);
+        }
+      }, o);
+    }
+    if (typeof window.addEventListener === 'function') window.addEventListener('message', function (ev) {
       if (!ev || !ev.data || ev.data.type !== 'quiet:xray') return;
       const pi = getParentOriginInfo(), loc = window.location || {};
       if (!pi || ev.source !== window.parent) return;
       if (!(loc.protocol === 'file:' || pi.isFile || (pi.origin && pi.origin !== 'null' && ev.origin === pi.origin))) return;
       setActive(Boolean(ev.data.active), true);
-    });
+    }, o);
   }
-  function boot() { if (document && typeof document.createElement === 'function' && shouldAutoActivate()) setActive(true, true); }
-  if (document && document.readyState === 'loading' && typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', boot); else boot();
+  function boot() { bindGlobals(); if (document && typeof document.createElement === 'function' && shouldAutoActivate()) setActive(true, true); }
+  if (document && document.readyState === 'loading' && typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', boot, evOpts()); else boot();
+  if (window.QuietEvidence && typeof window.QuietEvidence.onDestroy === 'function') window.QuietEvidence.onDestroy(function () { window.__quietInspectInit = false; globalsBound = false; setActive(false, true); });
 
   window.QuietInspect = {
     setActive: function (on) { return setActive(on, false); }, isActive: function () { return active; },

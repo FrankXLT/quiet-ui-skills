@@ -30,9 +30,24 @@ _MATH_SUBS: tuple[tuple[str, str], ...] = (
 _WORD_TAU_RE = re.compile(r"\btau\b")
 _SIGMA_WORD_RE = re.compile(r"\bsigma\b")
 
+ANALYTICAL_SAMPLE_COUNT = 37
+WATERFALL_CONSERVATION_TOL = 1e-4
+WATERFALL_ROUND_DECIMALS = 4
+WATERFALL_DOMAIN_PAD = 1.12
+DEFAULT_TARGET_TICKS = 5
+DOMAIN_PAIR_LEN = 2
+HEATMAP_ROUND_DECIMALS = 3
+HEATMAP_DEFAULT_MAX = 100.0
+DUMBBELL_ZERO_SNAP_RATIO = 0.25
+DUMBBELL_PAD_RATIO = 0.15
+LOG_AXIS_MIN_FLOOR = 1e-12
+MIN_CLIPPED_POINTS = 2
+RESIDUAL_BOUND_SIGMA = 2.0
+RESIDUAL_ROUND_DECIMALS = 3
+
 
 def _sample_analytical_series(spec: dict[str, Any], s: dict[str, Any], x_min: float, x_max: float, log_x: bool) -> list[list[float]]:
-    pts = sample_model_points(s, {"min": x_min, "max": x_max, "is_log": log_x}, n=37, legend=spec.get("parametric_legend"))
+    pts = sample_model_points(s, {"min": x_min, "max": x_max, "is_log": log_x}, n=ANALYTICAL_SAMPLE_COUNT, legend=spec.get("parametric_legend"))
     return [[round_coord(xv), round_coord(yv)] for xv, yv in pts]
 
 
@@ -63,35 +78,35 @@ def _build_waterfall_payload(spec: dict[str, Any], rigor: str, medium: str) -> d
         step_kind = str(step.get("kind") or ("total" if step.get("is_total") else "delta")).lower()
         kinds.append(step_kind)
         if step_kind in {"start", "total"}:
-            if step_kind == "total" and ("value" in step or "delta" in step) and abs(val - running) > 1e-4:
+            if step_kind == "total" and ("value" in step or "delta" in step) and abs(val - running) > WATERFALL_CONSERVATION_TOL:
                 raise ValueError(f"Waterfall conservation violated at '{step.get('label')}': expected {running:.4f}, got {val:.4f}")
             running = val if ("value" in step or step_kind == "start") else running
             lo, hi = min(0.0, running), max(0.0, running)
             bases.append(0.0)
-            totals.append(round(running, 4))
+            totals.append(round(running, WATERFALL_ROUND_DECIMALS))
             pos_vals.append("-")
             neg_vals.append("-")
-            signed_vals.append(round(running, 4))
-            spans.append([round(lo, 4), round(hi, 4), round(running, 4), step_kind])
+            signed_vals.append(round(running, WATERFALL_ROUND_DECIMALS))
+            spans.append([round(lo, WATERFALL_ROUND_DECIMALS), round(hi, WATERFALL_ROUND_DECIMALS), round(running, WATERFALL_ROUND_DECIMALS), step_kind])
             bounds.extend((lo, hi))
         elif val >= 0:
             nxt = running + val
-            bases.append(round(running, 4))
+            bases.append(round(running, WATERFALL_ROUND_DECIMALS))
             totals.append("-")
-            pos_vals.append(round(val, 4))
+            pos_vals.append(round(val, WATERFALL_ROUND_DECIMALS))
             neg_vals.append("-")
-            signed_vals.append(round(val, 4))
-            spans.append([round(running, 4), round(nxt, 4), round(val, 4), "inc"])
+            signed_vals.append(round(val, WATERFALL_ROUND_DECIMALS))
+            spans.append([round(running, WATERFALL_ROUND_DECIMALS), round(nxt, WATERFALL_ROUND_DECIMALS), round(val, WATERFALL_ROUND_DECIMALS), "inc"])
             bounds.extend((running, nxt))
             running = nxt
         else:
             nxt = running + val
-            bases.append(round(nxt, 4))
+            bases.append(round(nxt, WATERFALL_ROUND_DECIMALS))
             totals.append("-")
             pos_vals.append("-")
-            neg_vals.append(round(abs(val), 4))
-            signed_vals.append(round(val, 4))
-            spans.append([round(nxt, 4), round(running, 4), round(val, 4), "dec"])
+            neg_vals.append(round(abs(val), WATERFALL_ROUND_DECIMALS))
+            signed_vals.append(round(val, WATERFALL_ROUND_DECIMALS))
+            spans.append([round(nxt, WATERFALL_ROUND_DECIMALS), round(running, WATERFALL_ROUND_DECIMALS), round(val, WATERFALL_ROUND_DECIMALS), "dec"])
             bounds.extend((nxt, running))
             running = nxt
     envs = spec.get("envelopes") or [] if (rigor in {"L2", "L3"} or spec.get("show_l1_envelopes")) else []
@@ -107,7 +122,7 @@ def _build_waterfall_payload(spec: dict[str, Any], rigor: str, medium: str) -> d
     ]
     bounds.extend(e["value"] for e in env_out)
     lo_b, hi_b = min(bounds), max(bounds)
-    sc = compute_linear_125_scale(lo_b * (1.12 if lo_b < 0 else 1.0), hi_b * (1.12 if hi_b > 0 else 1.0), target_ticks=5)
+    sc = compute_linear_125_scale(lo_b * (WATERFALL_DOMAIN_PAD if lo_b < 0 else 1.0), hi_b * (WATERFALL_DOMAIN_PAD if hi_b > 0 else 1.0), target_ticks=DEFAULT_TARGET_TICKS)
     return {
         "kind": "waterfall",
         "title": _plain_text((spec.get("metadata") or {}).get("title") or "Waterfall Budget"),
@@ -230,11 +245,11 @@ def _build_heatmap_payload(spec: dict[str, Any], rigor: str, medium: str) -> dic
             if raw_v is not None and math.isfinite(float(raw_v)):
                 fv = float(raw_v)
                 vals.append(fv)
-                cells.append([ci, yi, round(fv, 3)])
+                cells.append([ci, yi, round(fv, HEATMAP_ROUND_DECIMALS)])
     dom = (spec.get("scale") or {}).get("domain")
-    v_min = float(dom[0]) if isinstance(dom, (list, tuple)) and len(dom) == 2 else min(vals or [0.0])
-    v_max = float(dom[1]) if isinstance(dom, (list, tuple)) and len(dom) == 2 else max(vals or [100.0])
-    z_sc = compute_linear_125_scale(v_min, v_max if v_max > v_min else v_min + 1.0, target_ticks=5)
+    v_min = float(dom[0]) if isinstance(dom, (list, tuple)) and len(dom) == DOMAIN_PAIR_LEN else min(vals or [0.0])
+    v_max = float(dom[1]) if isinstance(dom, (list, tuple)) and len(dom) == DOMAIN_PAIR_LEN else max(vals or [HEATMAP_DEFAULT_MAX])
+    z_sc = compute_linear_125_scale(v_min, v_max if v_max > v_min else v_min + 1.0, target_ticks=DEFAULT_TARGET_TICKS)
     z_lbl = _plain_text((spec.get("scale") or {}).get("quantity_calculus") or "Intensity / %")
     return {
         "kind": "heatmap",
@@ -261,14 +276,14 @@ def _build_dumbbell_payload(spec: dict[str, Any], rigor: str, medium: str) -> di
     xa = (spec.get("axes") or {}).get("x_axis") or {}
     vals = [float(it["before"]) for it in items] + [float(it["after"]) for it in items]
     dom = ya.get("domain") or xa.get("domain")
-    if isinstance(dom, (list, tuple)) and len(dom) == 2:
+    if isinstance(dom, (list, tuple)) and len(dom) == DOMAIN_PAIR_LEN:
         lo_d, hi_d = float(dom[0]), float(dom[1])
     else:
         lo_r, hi_r = min(vals), max(vals)
         sp = (hi_r - lo_r) or abs(hi_r) or 1.0
-        lo_d = 0.0 if (0.0 < lo_r <= hi_r * 0.25) else (lo_r - sp * 0.15)
-        hi_d = hi_r + sp * 0.15
-    y_sc = compute_linear_125_scale(lo_d, hi_d, target_ticks=5)
+        lo_d = 0.0 if (0.0 < lo_r <= hi_r * DUMBBELL_ZERO_SNAP_RATIO) else (lo_r - sp * DUMBBELL_PAD_RATIO)
+        hi_d = hi_r + sp * DUMBBELL_PAD_RATIO
+    y_sc = compute_linear_125_scale(lo_d, hi_d, target_ticks=DEFAULT_TARGET_TICKS)
     lbls = spec.get("series_labels") or ["Baseline", "After"]
     return {
         "kind": "dumbbell",
@@ -293,7 +308,7 @@ def _build_forest_payload(spec: dict[str, Any], rigor: str, medium: str) -> dict
     null_v = float(spec.get("null_value", 1.0))
     vals = [null_v] + [float(v) for it in items for v in (it["ci_low"], it["estimate"], it["ci_high"])]
     dom = xa.get("domain")
-    x_sc = compute_linear_125_scale(float(dom[0]) if dom else min(vals), float(dom[1]) if dom else max(vals), target_ticks=5)
+    x_sc = compute_linear_125_scale(float(dom[0]) if dom else min(vals), float(dom[1]) if dom else max(vals), target_ticks=DEFAULT_TARGET_TICKS)
     rev_items = list(reversed(items))
     return {
         "kind": "forest",
@@ -336,8 +351,8 @@ def build_echarts_payload(spec: dict[str, Any], rigor: str = "L3", medium: str =
     log_x = str(xa.get("scale_type") or "").lower() in {"log", "logarithmic"}
     log_y = str(ya.get("scale_type") or "").lower() in {"log", "logarithmic"}
     x_dom, y_dom = xa.get("domain"), ya.get("domain")
-    x_vals: list[float] = [v for v in (finite_float(x_dom[0]), finite_float(x_dom[1])) if v is not None] if isinstance(x_dom, (list, tuple)) and len(x_dom) >= 2 else []
-    y_vals: list[float] = [v for v in (finite_float(y_dom[0]), finite_float(y_dom[1])) if v is not None] if isinstance(y_dom, (list, tuple)) and len(y_dom) >= 2 else []
+    x_vals: list[float] = [v for v in (finite_float(x_dom[0]), finite_float(x_dom[1])) if v is not None] if isinstance(x_dom, (list, tuple)) and len(x_dom) >= DOMAIN_PAIR_LEN else []
+    y_vals: list[float] = [v for v in (finite_float(y_dom[0]), finite_float(y_dom[1])) if v is not None] if isinstance(y_dom, (list, tuple)) and len(y_dom) >= DOMAIN_PAIR_LEN else []
     raw_series = visible_series(spec, rigor)
     show_u = rigor in {"L2", "L3"}
     for s in raw_series:
@@ -350,7 +365,7 @@ def build_echarts_payload(spec: dict[str, Any], rigor: str = "L3", medium: str =
                     y_vals.append(fy)
                     if show_u and fu is not None:
                         uv = abs(fu)
-                        y_vals.extend((fy + uv, max(fy - uv, 1e-12) if log_y else (fy - uv)))
+                        y_vals.extend((fy + uv, max(fy - uv, LOG_AXIS_MIN_FLOOR) if log_y else (fy - uv)))
     x_sc = axis_scale(xa, x_vals)
     x_min, x_max = float(x_sc["min"]), float(x_sc["max"])
     series_out: list[dict[str, Any]] = []
@@ -396,7 +411,7 @@ def build_echarts_payload(spec: dict[str, Any], rigor: str = "L3", medium: str =
             edef["labelPosition"] = str(e["label_position"])
         if e.get("equation"):
             cpts = clip_curve_to_y(_sample_analytical_series(spec, {"equation": e["equation"]}, x_min, x_max, log_x), y_lo, y_hi, log_x=log_x, log_y=log_y)
-            if len(cpts) >= 2:
+            if len(cpts) >= MIN_CLIPPED_POINTS:
                 env_out.append({**edef, "points": cpts, "strokeStyle": str(e.get("stroke_style") or "dashed")})
         elif e.get("threshold_value") is not None and math.isfinite(float(e["threshold_value"])):
             env_out.append({**edef, "value": float(e["threshold_value"])})
@@ -409,7 +424,7 @@ def build_echarts_payload(spec: dict[str, Any], rigor: str = "L3", medium: str =
     if bool((spec.get("residual_strip") or {}).get("enabled")) and rigor == "L3":
         r_pts = compute_normalized_residuals(raw_series, log_x=log_x, legend=spec.get("parametric_legend"))
         if r_pts:
-            out["residuals"] = {"label": "Normalized Residuals (y_i \u2212 y\u0302_i) / u_y", "bound": 2.0, "points": [[round_coord(xv), round(rv, 3)] for xv, rv in r_pts]}
+            out["residuals"] = {"label": "Normalized Residuals (y_i \u2212 y\u0302_i) / u_y", "bound": RESIDUAL_BOUND_SIGMA, "points": [[round_coord(xv), round(rv, RESIDUAL_ROUND_DECIMALS)] for xv, rv in r_pts]}
     return out
 
 def render_echarts_toggle_bar() -> str:
